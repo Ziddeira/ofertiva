@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="pt-BR" class="no-js">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Ofertiva | Automação de ofertas para afiliados</title>
+  <meta name="description" content="Gere links de afiliado e publique ofertas automaticamente em grupos de WhatsApp e canais do Telegram. Teste grátis por 3 dias.">
+  <meta property="og:title" content="Ofertiva | Automação de ofertas para afiliados">
+  <meta property="og:description" content="Do produto ao seu grupo, sem copiar e colar.">
+  <meta property="og:type" content="website">
+  <meta property="og:locale" content="pt_BR">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/sections.css">
+  <script>
+    document.documentElement.classList.replace('no-js', 'js');
+    if ('IntersectionObserver' in window) document.documentElement.classList.add('reveal-ready');
+  </script>
+</head>
+
+<body>
+<a class="skip-link" href="#conteudo">Ir para o conteúdo</a>
+
+<!-- ── TOPBAR ── -->
+<header class="topbar" id="topbar">
+  <div class="container nav">
+    <a href="#inicio" class="brand" aria-label="Ofertiva, voltar ao início">
+      <img src="assets/logo.svg" alt="" width="30" height="30">
+      <span class="brand-name">Ofer<b>tiva</b></span>
+    </a>
+
+    <nav class="nav-links" aria-label="Navegação principal">
+      <a href="#recursos">Recursos</a>
+      <a href="#como-funciona">Como funciona</a>
+      <a href="#instagram">Instagram</a>
+      <a href="#planos">Planos</a>
+      <a href="#faq">FAQ</a>
+    </nav>
+
+    <div class="nav-cta">
+      <a class="btn btn-outline" href="login.html">Entrar</a>
+      <a class="btn" href="login.html?cadastrar=true" data-signup>Testar grátis</a>
+    </div>
+
+    <button id="menu-btn" class="menu-btn" type="button" aria-label="Abrir menu" aria-controls="mobile-menu" aria-expanded="false">
+      <i class="fas fa-bars" aria-hidden="true"></i>
+    </button>
+  </div>
+
+  <nav id="mobile-menu" class="container mobile-menu" aria-label="Navegação para celular">
+    <a href="#recursos">Recursos</a>
+    <a href="#como-funciona">Como funciona</a>
+    <a href="#instagram">Instagram</a>
+    <a href="#planos">Planos</a>
+    <a href="#faq">FAQ</a>
+    <a href="login.html">Entrar</a>
+    <a class="btn btn-block" href="login.html?cadastrar=true" data-signup>Testar grátis</a>
+  </nav>
+</header>
+
+<main id="conteudo" tabindex="-1">
+
+  <!-- ── HERO ── -->
+  <section id="inicio" class="hero">
+    <div class="container hero-content reveal">
+      <span class="pill"><i class="fas fa-bolt" aria-hidden="true"></i> 3 dias grátis · Sem cartão</span>
+      <h1>Seus links de afiliado no ar.<br><span class="gradient-text">Do produto ao seu grupo, sem copiar e colar.</span></h1>
+      <p class="lead">Escolha a oferta, a Ofertiva gera o link de afiliado, monta a mensagem e publica nos seus grupos de WhatsApp e canais do Telegram no horário que você definir.</p>
+
+      <div class="hero-price">
+        <strong>Planos a partir de R$ 29,90/mês</strong>
+        <span>· Shopee, Amazon, Mercado Livre e Magalu</span>
+      </div>
+
+      <div class="hero-cta">
+        <a class="btn btn-lg" href="login.html?cadastrar=true" data-signup>
+          <i class="fas fa-rocket" aria-hidden="true"></i> Começar teste grátis
+        </a>
+        <a class="btn btn-outline btn-lg" href="#planos">Ver planos</a>
+      </div>
+
+      <p class="hero-trust"><i class="fas fa-shield-halved" aria-hidden="true"></i> Sem fidelidade · Cancele quando quiser</p>
+    </div>
+  </section>
+
+  <!-- ── STATS ── -->
+  <section class="stats" aria-label="Números da plataforma">
+    <div class="container grid grid-4 reveal">
+      <div class="stat"><strong>4</strong><span>Lojas integradas</span></div>
+      <div class="stat"><strong>24h</strong><span>Publicação automática</span></div>
+      <div class="stat"><strong>∞</strong><span>Links por mês</span></div>
+      <div class="stat"><strong>3</strong><span>Dias de teste grátis</span></div>
+    </div>
+  </section>
+
+  <!-- ── LOJAS (carrossel) ── -->
+  <section class="stores" aria-labelledby="stores-title">
+    <div class="container reveal">
+      <h2 id="stores-title" class="stores-label">Lojas suportadas</h2>
+
+      <div class="carousel" id="stores-carousel">
+        <button class="carousel-arrow prev" type="button" aria-label="Loja anterior" hidden><i class="fas fa-chevron-left" aria-hidden="true"></i></button>
+
+        <article class="carousel-card">
+          <div class="store-mark" style="background:#ff9900;color:#111">A</div>
+          <h3>Amazon</h3>
+          <p>Converta links de produtos em links do seu programa de associados em um clique.</p>
+        </article>
+        <article class="carousel-card">
+          <div class="store-mark" style="background:#ee4d2d;color:#fff">S</div>
+          <h3>Shopee</h3>
+          <p>Busque ofertas por comissão e transforme cada produto em uma mensagem pronta.</p>
+        </article>
+        <article class="carousel-card">
+          <div class="store-mark" style="background:#ffe600;color:#2d3277">ML</div>
+          <h3>Mercado Livre</h3>
+          <p>Gere links rastreáveis e publique promoções com preço antigo e novo.</p>
+        </article>
+        <article class="carousel-card">
+          <div class="store-mark" style="background:#0086ff;color:#fff">M</div>
+          <h3>Magalu</h3>
+          <p>Divulgue produtos da sua vitrine de parceiro com links comissionados.</p>
+        </article>
+
+        <button class="carousel-arrow next" type="button" aria-label="Próxima loja" hidden><i class="fas fa-chevron-right" aria-hidden="true"></i></button>
+      </div>
+
+      <div class="carousel-controls">
+        <button class="carousel-toggle" type="button" hidden>Pausar</button>
+        <div class="carousel-dots"></div>
+      </div>
+      <p class="visually-hidden" aria-live="polite" id="stores-status"></p>
+    </div>
+  </section>
+
+  <!-- ── DEMO ── -->
+  <section class="section demo" aria-labelledby="demo-title">
+    <div class="container">
+      <div class="section-header reveal">
+        <span class="section-tag"><i class="fas fa-eye" aria-hidden="true"></i> Na prática</span>
+        <h2 id="demo-title">Como a oferta chega no seu grupo</h2>
+        <p>Foto, preço e link de afiliado em uma mensagem só, publicada sem você abrir o celular.</p>
+      </div>
+
+      <div class="demo-layout">
+        <div class="demo-text reveal">
+          <h3>Você escolhe o modelo, a Ofertiva preenche o resto</h3>
+          <p>Crie modelos de mensagem com variáveis como preço, desconto e cupom. Em cada campanha você define os destinos e a janela de horários.</p>
+          <ul class="check-list">
+            <li><i class="fas fa-check" aria-hidden="true"></i> Foto do produto em boa resolução</li>
+            <li><i class="fas fa-check" aria-hidden="true"></i> Preço anterior riscado e preço atual em destaque</li>
+            <li><i class="fas fa-check" aria-hidden="true"></i> Link de afiliado já convertido</li>
+            <li><i class="fas fa-check" aria-hidden="true"></i> Fila com intervalo entre mensagens</li>
+          </ul>
+          <a class="btn" href="login.html?cadastrar=true" data-signup><i class="fas fa-play" aria-hidden="true"></i> Testar por 3 dias</a>
+        </div>
+
+        <div class="phone-wrap reveal">
+          <div class="phone3d" role="img" aria-label="Celular mostrando uma mensagem de oferta em um grupo de WhatsApp">
+            <div class="phone3d-stage">
+            <div class="phone3d-screen" aria-hidden="true">
+              <div class="chat-header">
+                <div class="chat-avatar"><i class="fas fa-tag" aria-hidden="true"></i></div>
+                <div><strong>Achadinhos do Dia</strong><span>248 participantes</span></div>
+              </div>
+              <div class="chat-body">
+                <div class="bubble">
+                  <div class="bubble-img"><i class="fas fa-headphones" aria-hidden="true"></i></div>
+                  🔥 <strong>Fone Bluetooth com cancelamento de ruído</strong><br>
+                  <span class="old">R$ 299,90</span> por <span class="new">R$ 149,90</span><br>
+                  🏷️ Cupom: <strong>FONE10</strong><br>
+                  👉 <span class="link">ofertiva.app/r/k8x2</span>
+                  <time>09:41</time>
+                </div>
+                <div class="bubble">
+                  ⚡ Próxima oferta em 15 minutos!
+                  <time>09:42</time>
+                </div>
+              </div>
+              <div class="chat-input"><span>Mensagem</span><i class="fas fa-microphone" aria-hidden="true"></i></div>
+            </div>
+            <img class="phone3d-frame" src="assets/celular-3d.webp" alt="" width="658" height="1297" decoding="async">
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── DORES ── -->
+  <section class="section" aria-labelledby="pain-title">
+    <div class="container">
+      <div class="section-header reveal">
+        <span class="section-tag"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i> Parece familiar?</span>
+        <h2 id="pain-title">O que toma o seu tempo hoje</h2>
+      </div>
+      <div class="grid grid-3 reveal">
+        <div class="card card-danger"><div class="card-icon"><i class="fas fa-copy" aria-hidden="true"></i></div><h3>Copiar e colar o dia todo</h3><p>Abrir a loja, gerar o link, formatar o texto e colar em cada grupo, dezenas de vezes.</p></div>
+        <div class="card card-danger"><div class="card-icon"><i class="fas fa-moon" aria-hidden="true"></i></div><h3>Ofertas que somem</h3><p>A promoção boa aparece justo quando você está dormindo ou longe do celular.</p></div>
+        <div class="card card-danger"><div class="card-icon"><i class="fas fa-layer-group" aria-hidden="true"></i></div><h3>Tudo no mesmo horário</h3><p>Várias ofertas chegam juntas e é preciso decidir a ordem e o intervalo na mão.</p></div>
+        <div class="card card-danger"><div class="card-icon"><i class="fas fa-user-slash" aria-hidden="true"></i></div><h3>Grupo lotado</h3><p>O convite divulgado leva a um grupo cheio e o novo membro desiste.</p></div>
+        <div class="card card-danger"><div class="card-icon"><i class="fas fa-shuffle" aria-hidden="true"></i></div><h3>Oferta errada para o público</h3><p>Grupo de beleza recebendo eletrônicos porque segmentar dá trabalho demais.</p></div>
+        <div class="card card-danger"><div class="card-icon"><i class="fas fa-chart-line" aria-hidden="true"></i></div><h3>Sem saber o que converte</h3><p>Nenhum número sobre cliques por grupo, produto ou loja.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── RECURSOS ── -->
+  <section id="recursos" class="section" aria-labelledby="features-title">
+    <div class="container">
+      <div class="section-header reveal">
+        <span class="section-tag"><i class="fas fa-puzzle-piece" aria-hidden="true"></i> Recursos</span>
+        <h2 id="features-title">Tudo para operar seus grupos no automático</h2>
+        <p>Curadoria, links, campanhas e relatórios no mesmo painel.</p>
+      </div>
+      <div class="grid grid-3 reveal">
+        <div class="card"><div class="card-icon"><i class="fas fa-magnifying-glass-dollar" aria-hidden="true"></i></div><h3>Curadoria de ofertas</h3><p>Filtre produtos por comissão, faixa de preço e mais vendidos.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-link" aria-hidden="true"></i></div><h3>Conversor de links</h3><p>Cole a URL do produto e receba o link de afiliado pronto para copiar.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-clock" aria-hidden="true"></i></div><h3>Fila com horários</h3><p>Dias, janela de publicação e intervalo entre mensagens configuráveis.</p></div>
+        <div class="card"><div class="card-icon"><i class="fab fa-telegram" aria-hidden="true"></i></div><h3>WhatsApp e Telegram</h3><p>Uma campanha publica nos dois canais ao mesmo tempo.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-robot" aria-hidden="true"></i></div><h3>Bot por nicho</h3><p>Escolha categorias e lojas e deixe o bot montar a seleção de cada grupo.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i></div><h3>Modelos de mensagem</h3><p>Variáveis de preço, desconto, cupom e frete em textos padronizados.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-route" aria-hidden="true"></i></div><h3>Link anti-lotação</h3><p>Quando um grupo enche, o convite leva o visitante ao próximo com vaga.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-store" aria-hidden="true"></i></div><h3>Vitrine pública</h3><p>Uma página com suas ofertas para compartilhar fora dos grupos.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-chart-pie" aria-hidden="true"></i></div><h3>Relatórios de cliques</h3><p>Cliques por canal, produto e loja para saber onde investir.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── INSTAGRAM ── -->
+  <section id="instagram" class="section instagram" aria-labelledby="ig-title">
+    <div class="container">
+      <div class="section-header reveal">
+        <span class="section-tag"><i class="fab fa-instagram" aria-hidden="true"></i> Instagram</span>
+        <h2 id="ig-title">Comentou, recebeu o link no Direct</h2>
+        <p>Peça para comentarem uma palavra no post ou Reel e envie o link da oferta automaticamente por mensagem privada.</p>
+      </div>
+      <div class="grid grid-3 reveal">
+        <div class="card"><div class="card-icon"><i class="fas fa-comment-dots" aria-hidden="true"></i></div><h3>Gatilho por palavra-chave</h3><p>Correspondência exata ou parcial, em posts escolhidos ou no perfil todo.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-paper-plane" aria-hidden="true"></i></div><h3>Resposta no Direct</h3><p>Mensagem personalizada com o link da oferta ou do seu grupo.</p></div>
+        <div class="card"><div class="card-icon"><i class="fas fa-sliders" aria-hidden="true"></i></div><h3>Controle total</h3><p>Limite de um envio por pessoa e histórico de mensagens e erros.</p></div>
+      </div>
+      <div class="center-cta reveal">
+        <a class="btn" href="login.html?cadastrar=true" data-signup><i class="fab fa-instagram" aria-hidden="true"></i> Começar com Instagram</a>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── COMO FUNCIONA ── -->
+  <section id="como-funciona" class="section" aria-labelledby="how-title">
+    <div class="container">
+      <div class="section-header reveal">
+        <span class="section-tag"><i class="fas fa-route" aria-hidden="true"></i> Simples</span>
+        <h2 id="how-title">Comece em 4 passos</h2>
+      </div>
+      <ol class="grid grid-4 reveal">
+        <li class="card step"><span class="step-number">1</span><h3>Crie sua conta</h3><p>Cadastre-se e ganhe 3 dias grátis, sem cartão.</p></li>
+        <li class="card step"><span class="step-number">2</span><h3>Conecte as lojas</h3><p>Informe suas contas de afiliado de cada marketplace.</p></li>
+        <li class="card step"><span class="step-number">3</span><h3>Vincule os canais</h3><p>Adicione seus grupos de WhatsApp e canais do Telegram.</p></li>
+        <li class="card step"><span class="step-number">4</span><h3>Publique</h3><p>Envie manualmente ou ative o piloto automático.</p></li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ── COMPARATIVO ── -->
+  <section class="section" aria-labelledby="compare-title">
+    <div class="container">
+      <div class="section-header reveal">
+        <span class="section-tag"><i class="fas fa-scale-balanced" aria-hidden="true"></i> Antes e depois</span>
+        <h2 id="compare-title">A diferença na sua rotina</h2>
+      </div>
+      <div class="grid grid-2 reveal">
+        <div class="compare-card is-before">
+          <h3><i class="fas fa-circle-xmark" aria-hidden="true"></i> Sem automação</h3>
+          <ul class="check-list is-negative">
+            <li><i class="fas fa-xmark" aria-hidden="true"></i> Link gerado à mão em cada loja</li>
+            <li><i class="fas fa-xmark" aria-hidden="true"></i> Oferta colada grupo por grupo</li>
+            <li><i class="fas fa-xmark" aria-hidden="true"></i> Promoções perdidas fora do horário</li>
+            <li><i class="fas fa-xmark" aria-hidden="true"></i> Convite que leva a grupo lotado</li>
+          </ul>
+        </div>
+        <div class="compare-card is-after">
+          <h3><i class="fas fa-circle-check" aria-hidden="true"></i> Com a Ofertiva</h3>
+          <ul class="check-list">
+            <li><i class="fas fa-check" aria-hidden="true"></i> Links convertidos automaticamente</li>
+            <li><i class="fas fa-check" aria-hidden="true"></i> Publicação em todos os grupos com 1 clique</li>
+            <li><i class="fas fa-check" aria-hidden="true"></i> Fila rodando 24 horas</li>
+            <li><i class="fas fa-check" aria-hidden="true"></i> Link que encontra o grupo com vaga</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── PLANOS (renderizados por js/plans.js) ── -->
+  <section id="planos" class="section" aria-labelledby="plans-title">
+    <div class="container">
+      <div class="section-header reveal">
+        <span class="section-tag"><i class="fas fa-tags" aria-hidden="true"></i> Planos</span>
+        <h2 id="plans-title">Escolha o tamanho da sua operação</h2>
+        <p>Todos os planos incluem as 4 lojas. O teste de 3 dias começa no plano inicial.</p>
+      </div>
+      <div class="plans-grid reveal" id="plans-grid">
+        <noscript><p>Ative o JavaScript para ver os planos ou fale com o suporte.</p></noscript>
+      </div>
+      <p class="trial-note"><i class="fas fa-shield-halved" aria-hidden="true"></i> Sem cartão no teste · Sem fidelidade · Cancele quando quiser</p>
+    </div>
+  </section>
+
+  <!-- ── FAQ ── -->
+  <section id="faq" class="section" aria-labelledby="faq-title">
+    <div class="container">
+      <div class="section-header reveal">
+        <span class="section-tag"><i class="fas fa-circle-question" aria-hidden="true"></i> Dúvidas</span>
+        <h2 id="faq-title">Perguntas frequentes</h2>
+      </div>
+      <div class="faq-list reveal">
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false" aria-controls="faq-1" id="faq-1-q">Preciso saber programar?<i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+          <div class="faq-a" id="faq-1" role="region" aria-labelledby="faq-1-q"><div><p>Não. Tudo é configurado no painel: lojas, mensagens, horários e destinos.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false" aria-controls="faq-2" id="faq-2-q">Quais lojas são suportadas?<i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+          <div class="faq-a" id="faq-2" role="region" aria-labelledby="faq-2-q"><div><p>Amazon, Shopee, Mercado Livre e Magalu, em todos os planos.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false" aria-controls="faq-3" id="faq-3-q">Como funciona o teste grátis?<i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+          <div class="faq-a" id="faq-3" role="region" aria-labelledby="faq-3-q"><div><p>Você usa o plano inicial por 3 dias a partir do primeiro acesso, sem informar cartão. Depois escolhe se quer continuar.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false" aria-controls="faq-4" id="faq-4-q">Posso publicar no WhatsApp e no Telegram ao mesmo tempo?<i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+          <div class="faq-a" id="faq-4" role="region" aria-labelledby="faq-4-q"><div><p>Sim. Cada campanha pode ter grupos de WhatsApp e canais do Telegram como destino.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false" aria-controls="faq-5" id="faq-5-q">Existe limite de links por mês?<i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+          <div class="faq-a" id="faq-5" role="region" aria-labelledby="faq-5-q"><div><p>Não. Nos planos pagos a geração de links é ilimitada.</p></div></div>
+        </div>
+        <div class="faq-item">
+          <button class="faq-q" type="button" aria-expanded="false" aria-controls="faq-6" id="faq-6-q">Posso cancelar quando quiser?<i class="fas fa-chevron-down" aria-hidden="true"></i></button>
+          <div class="faq-a" id="faq-6" role="region" aria-labelledby="faq-6-q"><div><p>Sim. Não há fidelidade; você cancela direto no painel.</p></div></div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ── CTA FINAL ── -->
+  <section class="section" aria-labelledby="cta-title">
+    <div class="container">
+      <div class="cta-box reveal">
+        <h2 id="cta-title">Pare de copiar e colar hoje</h2>
+        <p>Configure seu primeiro grupo em minutos e veja as ofertas saindo sozinhas.</p>
+        <a class="btn btn-lg" href="login.html?cadastrar=true" data-signup><i class="fas fa-rocket" aria-hidden="true"></i> Começar 3 dias grátis</a>
+        <p class="small">Dúvidas? <a href="mailto:contato@exemplo.com">contato@exemplo.com</a></p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <a href="#inicio" class="brand"><img src="assets/logo.svg" alt="" width="30" height="30"><span class="brand-name">Ofer<b>tiva</b></span></a>
+    <nav class="footer-links" aria-label="Rodapé">
+      <a href="#recursos">Recursos</a>
+      <a href="#planos">Planos</a>
+      <a href="#faq">FAQ</a>
+      <a href="#">Termos de Uso</a>
+      <a href="#">Política de Privacidade</a>
+    </nav>
+    <p>© <span id="current-year">2026</span> Ofertiva. Todos os direitos reservados.</p>
+  </div>
+</footer>
+
+<script src="js/plans.js"></script>
+<script src="js/main.js"></script>
+<script src="js/carousel.js"></script>
+<script src="js/tracking.js"></script>
+</body>
+</html>

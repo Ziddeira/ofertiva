@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Entrar | Ofertiva</title>
+  <meta name="robots" content="noindex">
+  <link rel="icon" type="image/svg+xml" href="assets/logo.svg">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.1/css/all.min.css">
+
+  <link rel="stylesheet" href="css/tokens.css">
+  <link rel="stylesheet" href="css/base.css">
+  <link rel="stylesheet" href="css/components.css">
+  <link rel="stylesheet" href="css/login.css">
+</head>
+
+<body class="login-page">
+<header class="container login-header">
+  <a href="index.html" class="brand" aria-label="Ofertiva, página inicial">
+    <img src="assets/logo.svg" alt="" width="30" height="30">
+    <span class="brand-name">Ofer<b>tiva</b></span>
+  </a>
+  <a class="back" href="index.html">Conhecer a plataforma <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+</header>
+
+<main class="container login-layout">
+  <!-- Coluna de argumentos -->
+  <aside class="login-aside" aria-labelledby="aside-title">
+    <p class="eyebrow">Para quem vive de boas ofertas</p>
+    <h2 id="aside-title">Seus grupos de ofertas,<br><span class="gradient-text">no piloto automático.</span></h2>
+    <p class="sub">Converta links, monte mensagens e publique nos seus canais a partir de um só painel.</p>
+
+    <ul class="benefits">
+      <li>
+        <span class="benefit-icon"><i class="fas fa-link" aria-hidden="true"></i></span>
+        <div><strong>Converta seus links</strong><span>Amazon, Shopee, Mercado Livre e Magalu.</span></div>
+      </li>
+      <li>
+        <span class="benefit-icon"><i class="fas fa-paper-plane" aria-hidden="true"></i></span>
+        <div><strong>Publique em vários canais</strong><span>WhatsApp e Telegram na mesma campanha.</span></div>
+      </li>
+      <li>
+        <span class="benefit-icon"><i class="fas fa-bolt" aria-hidden="true"></i></span>
+        <div><strong>Automatize a rotina</strong><span>Fila com horários e bots por nicho.</span></div>
+      </li>
+    </ul>
+
+    <div class="trial">
+      <i class="fas fa-wand-magic-sparkles" aria-hidden="true"></i>
+      <div><strong>3 dias grátis, sem cartão</strong><span>O teste começa no seu primeiro acesso.</span></div>
+    </div>
+  </aside>
+
+  <!-- Cartão de acesso -->
+  <section class="auth-card" aria-labelledby="auth-title">
+    <p class="eyebrow" id="auth-eyebrow">Bem-vindo de volta</p>
+    <h1 id="auth-title">Entre na sua conta</h1>
+    <p class="sub" id="auth-sub">Use sua conta Google ou continue com seu e-mail.</p>
+
+    <button class="btn btn-google" type="button" id="google-btn">
+      <i class="fab fa-google" aria-hidden="true"></i> Continuar com o Google
+    </button>
+
+    <div class="divider" role="separator">ou use seu e-mail</div>
+
+    <div class="segmented" role="group" aria-label="Forma de acesso por e-mail">
+      <button type="button" data-mode="link" aria-pressed="true">Link por e-mail</button>
+      <button type="button" data-mode="password" aria-pressed="false">E-mail e senha</button>
+    </div>
+
+    <form class="auth-form" id="auth-form" novalidate>
+      <div class="field">
+        <label for="email">Endereço de e-mail</label>
+        <input class="input" type="email" id="email" name="email" placeholder="voce@exemplo.com"
+               autocomplete="email" inputmode="email" required aria-describedby="email-error">
+        <span class="field-error" id="email-error" aria-live="polite"></span>
+      </div>
+
+      <div class="field" id="password-field" hidden>
+        <label for="password">Senha</label>
+        <div class="password-wrap">
+          <input class="input" type="password" id="password" name="password" placeholder="Mínimo de 8 caracteres"
+                 autocomplete="current-password" minlength="8" aria-describedby="password-error">
+          <button class="toggle-password" type="button" id="toggle-password" aria-label="Mostrar senha" aria-pressed="false">
+            <i class="fas fa-eye" aria-hidden="true"></i>
+          </button>
+        </div>
+        <span class="field-error" id="password-error" aria-live="polite"></span>
+      </div>
+
+      <div class="field-row" id="forgot-row" hidden>
+        <a href="#" id="forgot-link">Esqueci minha senha</a>
+      </div>
+
+      <button class="btn btn-block" type="submit" id="submit-btn" disabled>
+        <span id="submit-label">Receber link de acesso</span>
+        <i class="fas fa-arrow-right" aria-hidden="true" id="submit-icon"></i>
+      </button>
+
+      <p class="hint" id="mode-hint"><i class="fas fa-envelope" aria-hidden="true"></i>
+        <span>Você recebe um link de acesso. Não precisa criar senha.</span></p>
+
+      <div class="form-message" id="form-message" role="status" hidden></div>
+    </form>
+
+    <p class="switch-mode" id="switch-mode"></p>
+
+    <p class="legal">Ao continuar, você concorda com os <a href="#">Termos de Uso</a> e a <a href="#">Política de Privacidade</a>.</p>
+  </section>
+</main>
+
+<script src="js/login.js"></script>
+</body>
+</html>

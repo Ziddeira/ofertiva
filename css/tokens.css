@@ -1,0 +1,40 @@
+/* Design tokens — troque aqui para mudar a identidade do site inteiro. */
+:root {
+  /* Superfícies */
+  --bg: #060c18;
+  --bg-soft: #0b1526;
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-hover: rgba(255, 255, 255, 0.08);
+  --border: rgba(140, 170, 210, 0.13);
+  --border-hover: rgba(140, 170, 210, 0.28);
+
+  /* Texto */
+  --text: #ecf3ff;
+  --text-secondary: #91a6c4;
+
+  /* Marca */
+  --brand: #ffc727;
+  --brand-strong: #f5a800;
+  --brand-ink: #1d1400;
+  --brand-glow: rgba(255, 199, 39, 0.28);
+  --brand-2: #ff8a1e;
+  --brand-2-glow: rgba(255, 138, 30, 0.2);
+  --accent: #ff9f43;
+  --danger: #f05252;
+  --danger-soft: rgba(240, 82, 82, 0.05);
+  --danger-border: rgba(240, 82, 82, 0.18);
+
+  /* Forma */
+  --radius: 16px;
+  --radius-sm: 12px;
+  --radius-pill: 999px;
+  --shadow: 0 24px 48px rgba(0, 0, 0, 0.4);
+
+  /* Tipografia */
+  --font-body: 'Inter', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', system-ui, sans-serif;
+
+  /* Layout */
+  --container: 1180px;
+  --topbar-h: 68px;
+}
