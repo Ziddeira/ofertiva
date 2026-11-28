@@ -306,6 +306,7 @@
     'bot-nicho': {title: 'Bot por nicho', render: () => renderSoon('bot-nicho')},
     espelhamento: {title: 'Espelhamento de grupos', render: () => renderSoon('espelhamento')},
     lojas: {title: 'Contas de afiliado', render: renderAccounts},
+    extensao: {title: 'Extensão do Chrome', render: renderExtension},
     relatorios: {title: 'Relatórios', render: () => renderSoon('relatorios')}
   };
 
@@ -1194,13 +1195,13 @@
         },
         amazon: {
           icon: 'fas fa-puzzle-piece',
-          title: 'Busca da Amazon: pela extensão do Chrome',
-          text: 'A Amazon bloqueia buscas feitas por servidores. A extensão da Ofertiva (em breve) captura os produtos enquanto você navega na Amazon.'
+          title: 'Amazon: capture pela extensão do Chrome',
+          text: 'A Amazon bloqueia buscas feitas por servidores. Com a extensão da Ofertiva, faça a busca no site da Amazon, clique no ícone da Ofertiva e mande os produtos para a fila.'
         },
         magalu: {
           icon: 'fas fa-puzzle-piece',
-          title: 'Busca do Magalu: pela extensão do Chrome',
-          text: 'O Magalu bloqueia buscas feitas por servidores. A extensão da Ofertiva (em breve) captura os produtos enquanto você navega no site.'
+          title: 'Magalu: capture pela extensão do Chrome',
+          text: 'O Magalu bloqueia buscas feitas por servidores. Com a extensão da Ofertiva, faça a busca no site do Magalu, clique no ícone da Ofertiva e mande os produtos para a fila.'
         }
       }[tab];
       body.innerHTML = `
@@ -1208,8 +1209,11 @@
           <i class="${info.icon}" aria-hidden="true"></i>
           <h2>${esc(info.title)}</h2>
           <p>${esc(info.text)}</p>
-          ${tab !== 'mercadolivre' ? '<p style="margin-top:.8rem">Enquanto isso, cole o link do produto no <strong>Conversor de links</strong>: ele já gera o seu link de afiliado.</p>' : ''}
-          <div class="form-actions" style="justify-content:center"><a class="btn" href="#/conversor"><i class="fas fa-link" aria-hidden="true"></i> Abrir o conversor</a></div>
+          ${tab === 'mercadolivre' ? '<p style="margin-top:.8rem">Até lá, a <strong>extensão do Chrome</strong> também captura produtos do Mercado Livre.</p>' : ''}
+          <div class="form-actions" style="justify-content:center">
+            <a class="btn" href="#/extensao"><i class="fas fa-puzzle-piece" aria-hidden="true"></i> Instalar a extensão</a>
+            <a class="btn btn-outline" href="#/conversor"><i class="fas fa-link" aria-hidden="true"></i> Converter um link</a>
+          </div>
         </div>`;
       return;
     }
@@ -1725,6 +1729,118 @@
         await api.remove('campaign_queue', b.dataset.qdel);
         b.closest('li').remove();
         toast('Removido da fila.');
+      });
+    }
+  }
+
+  // ───────────────────────── Extensão do Chrome ─────────────────────────
+  const EXT_ID = (window.OFERTIVA_CONFIG || {}).extensionId;
+
+  // Conversa com a extensão instalada (só funciona no Chrome e nas origens liberadas no manifest)
+  function extMessage(message) {
+    return new Promise(resolve => {
+      if (!EXT_ID || !window.chrome || !chrome.runtime || !chrome.runtime.sendMessage) {
+        resolve(null);
+        return;
+      }
+      try {
+        chrome.runtime.sendMessage(EXT_ID, message, response => {
+          resolve(chrome.runtime.lastError ? null : response);
+        });
+      } catch {
+        resolve(null);
+      }
+    });
+  }
+
+  async function renderExtension() {
+    const status = await extMessage({type: 'ping'});
+    const installed = Boolean(status && status.ok);
+    const pairedHere = installed && status.paired && status.email === state.user.email;
+
+    view.innerHTML = `
+      <section class="panel ext-hero">
+        <img src="../extension/icons/icon128.png" alt="" width="64" height="64">
+        <div>
+          <h2>Extensão Ofertiva para Chrome</h2>
+          <p>Capture produtos da <strong>Amazon, Magalu, Shopee e Mercado Livre</strong> enquanto navega e mande direto para a fila das suas campanhas.
+            Ela também conecta sozinha a sua <strong>tag da Amazon</strong> e a sua <strong>loja do Magalu</strong>.</p>
+        </div>
+        <span class="tag ${pairedHere ? 'tag-ok' : installed ? 'tag-soon' : 'tag-off'}">${pairedHere ? '● Conectada' : installed ? 'Instalada, falta conectar' : 'Não instalada'}</span>
+      </section>
+
+      ${installed ? '' : `
+      <section class="panel">
+        <h2>1. Instale a extensão</h2>
+        <p>Enquanto ela não está na Chrome Web Store, a instalação é feita em modo desenvolvedor (leva 1 minuto):</p>
+        <ol class="ext-steps">
+          <li><a class="btn btn-sm" href="../assets/ofertiva-extensao.zip" download><i class="fas fa-download" aria-hidden="true"></i> Baixar extensão (.zip)</a></li>
+          <li>Descompacte o arquivo numa pasta que você <strong>não vai apagar</strong> (ex.: Documentos\\ofertiva-extensao).</li>
+          <li>No Chrome, abra <code>chrome://extensions</code> (copie e cole na barra de endereço).</li>
+          <li>Ligue o <strong>Modo do desenvolvedor</strong>, no canto superior direito.</li>
+          <li>Clique em <strong>Carregar sem compactação</strong> e escolha a pasta descompactada.</li>
+          <li>Fixe a extensão na barra: clique no ícone de quebra-cabeça 🧩 e no alfinete ao lado de <strong>Ofertiva</strong>.</li>
+          <li>Volte para esta página e recarregue (F5).</li>
+        </ol>
+      </section>`}
+
+      <section class="panel">
+        <h2>${installed ? '1' : '2'}. Conecte à sua conta</h2>
+        <p>${pairedHere ? `A extensão está conectada como <strong>${esc(state.user.email)}</strong>, na loja <strong>${esc((state.stores.find(s => s.id === state.storeId) || {}).name || '')}</strong>.`
+          : installed && status.paired ? `A extensão está conectada a outra conta (${esc(status.email || '')}). Conecte de novo para usar esta.`
+            : 'A extensão passa a usar a sua conta e a loja selecionada no menu lateral.'}</p>
+        <div class="form-actions">
+          <button class="btn" type="button" id="ext-pair"${installed ? '' : ' disabled'}><i class="fas fa-link" aria-hidden="true"></i> ${pairedHere ? 'Conectar de novo' : 'Conectar extensão'}</button>
+          ${pairedHere ? '<button class="btn btn-outline" type="button" id="ext-unpair">Desconectar</button>' : ''}
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Como usar</h2>
+        <ul class="check-list">
+          <li><i class="fas fa-check" aria-hidden="true"></i> Abra uma busca ou página de produto na Amazon, Magalu, Shopee ou Mercado Livre e clique no ícone da Ofertiva.</li>
+          <li><i class="fas fa-check" aria-hidden="true"></i> Marque os produtos, escolha a campanha e clique em <strong>Colocar na fila</strong>.</li>
+          <li><i class="fas fa-check" aria-hidden="true"></i> <strong>Amazon:</strong> abra <a href="https://associados.amazon.com.br/home/account/tag/manage" target="_blank" rel="noopener noreferrer" style="color:var(--brand)">IDs de rastreamento</a> e clique na extensão para conectar a tag.</li>
+          <li><i class="fas fa-check" aria-hidden="true"></i> <strong>Magalu:</strong> abra a sua loja em magazinevoce.com.br e clique na extensão para conectar.</li>
+          <li><i class="fas fa-check" aria-hidden="true"></i> <strong>Mercado Livre:</strong> gere o link na barra de afiliados do ML e cole no produto dentro da extensão.</li>
+        </ul>
+      </section>`;
+
+    const pair = $('ext-pair');
+    pair.addEventListener('click', async () => {
+      pair.disabled = true;
+      // O servidor emite um token só da extensão (separado da sua sessão no site)
+      let issued;
+      try {
+        issued = await server('/extension/token', {body: {store_id: state.storeId}});
+      } catch (error) {
+        toast(error.message, 'error');
+        pair.disabled = false;
+        return;
+      }
+      const res = await extMessage({
+        type: 'pair',
+        token: issued.token,
+        email: issued.email,
+        store_id: state.storeId,
+        server_url: SERVER_URL
+      });
+      if (res && res.ok) {
+        toast('Extensão conectada!');
+        renderExtension();
+      } else {
+        toast('Não consegui falar com a extensão. Ela está instalada neste Chrome?', 'error');
+        pair.disabled = false;
+      }
+    });
+
+    const unpair = $('ext-unpair');
+    if (unpair) {
+      unpair.addEventListener('click', async () => {
+        await server('/extension/revoke').catch(() => null);
+        await extMessage({type: 'unpair'});
+        toast('Extensão desconectada.');
+        renderExtension();
       });
     }
   }

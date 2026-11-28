@@ -8,6 +8,7 @@ import {
 import {credentialStatus, deleteCredential, loadCredential, saveCredential} from './vault.js';
 import * as shopee from './shopee.js';
 import {startScheduler} from './scheduler.js';
+import * as ext from './extension.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -83,7 +84,43 @@ async function shopeeCred(storeId) {
 
 const asHttp = err => (err instanceof HttpError ? err : new HttpError(err.status || 502, err.message));
 
+async function requireExt(req) {
+  const owner = await ext.tokenOwner(req.headers.authorization || '');
+  if (!owner) throw new HttpError(401, 'Extensão desconectada. Conecte de novo pelo painel.');
+  return owner;
+}
+
 const routes = [
+  // ── Extensão do Chrome ──
+  ['POST', /^\/extension\/token$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    return {token: await ext.issueToken(user.id, storeId), email: user.email};
+  }],
+
+  ['POST', /^\/extension\/revoke$/, async ({user}) => {
+    await ext.revokeTokens(user.id);
+    return {ok: true};
+  }],
+
+  ['GET', /^\/ext\/context$/, async ({user}) => ext.context(user), {ext: true}],
+
+  ['POST', /^\/ext\/account$/, async ({user, body}) => {
+    try {
+      return {identifier: await ext.saveAccount(user, body.marketplace, body.identifier)};
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }, {ext: true}],
+
+  ['POST', /^\/ext\/products$/, async ({user, body}) => {
+    const campaignId = UUID.test(body.campaign_id || '') ? body.campaign_id : null;
+    try {
+      return await ext.addProducts(user, body.items, campaignId);
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }, {ext: true}],
+
   // ── Credenciais das APIs de afiliado (os segredos nunca voltam para o navegador) ──
   ['GET', /^\/credentials$/, async ({user, query}) => {
     const storeId = await ownedStore(user, query.get('store_id'));
@@ -209,7 +246,7 @@ const server = http.createServer(async (req, res) => {
     for (const [method, pattern, handler, opts = {}] of routes) {
       const match = path.match(pattern);
       if (!match || method !== req.method) continue;
-      const user = opts.public ? null : await requireUser(req);
+      const user = opts.public ? null : opts.ext ? await requireExt(req) : await requireUser(req);
       const body = req.method === 'POST' ? await readJson(req) : {};
       send(res, 200, await handler({user, body, params: match.slice(1), query: parsed.searchParams}));
       return;

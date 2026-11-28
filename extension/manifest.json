@@ -1,0 +1,40 @@
+{
+  "manifest_version": 3,
+  "name": "Ofertiva Afiliados",
+  "version": "0.1.0",
+  "description": "Capture produtos da Amazon, Magalu, Shopee e Mercado Livre e envie para a fila das suas campanhas na Ofertiva.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuhyt2fM2tsWB11mT0QsRHgwN/TRCL1WK4+GKMWL0RBNlPgnq3lpdXCwzNvO1AhIA13ymClP24UfNuMDuGBM2tgQepGboaHctpIlKgu5JkhFYkF8Qoycw/1BVl4kx7AlQYlwbKfyw8Lz/7Jy48AAOzz/ANe68Zydd7NNb+1Aqo2bcO2k+62lAb7hs+buX8QpK5o1kzn+rIWYX0Aa5bvYMuEh98ldrh2HhGXVuXWAISezl3vmkiAgjhZGjZFJyV6ivvnSDvREPbFsICv24iYlP1NR4JQ8oeyBLwfzn1tgNOCRXCebbYLIpQnvRBBTpSouisvLwhuRrhofmswaI323ixQIDAQAB",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Ofertiva",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
+  "background": {
+    "service_worker": "background.js",
+    "type": "module"
+  },
+  "permissions": [
+    "storage",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://ofertiva-production.up.railway.app/*",
+    "http://localhost:8080/*"
+  ],
+  "externally_connectable": {
+    "matches": [
+      "https://ofertiva-wine.vercel.app/*",
+      "http://localhost:5187/*"
+    ]
+  }
+}

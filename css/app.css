@@ -1329,6 +1329,44 @@ fieldset.field legend {
   color: var(--brand);
 }
 
+/* Extensão */
+.ext-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 1.2rem;
+}
+
+.ext-hero img {
+  flex-shrink: 0;
+  border-radius: 16px;
+}
+
+.ext-hero > div {
+  flex: 1 1 300px;
+}
+
+.ext-hero p {
+  margin: .3rem 0 0;
+  font-size: .9rem;
+  color: var(--text-secondary);
+}
+
+.ext-steps {
+  display: flex;
+  flex-direction: column;
+  gap: .6rem;
+  padding-left: 1.3rem;
+  list-style: decimal;
+  font-size: .92rem;
+  color: var(--text-secondary);
+}
+
+.ext-steps strong,
+.ext-steps code {
+  color: var(--text);
+}
+
 /* Cupons */
 .coupon-code {
   padding: .1rem .45rem;
