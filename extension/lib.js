@@ -11,7 +11,7 @@ export async function logout() {
   await chrome.storage.local.remove('session');
 }
 
-async function call(session, path, {method = 'GET', body} = {}) {
+export async function call(session, path, {method = 'GET', body} = {}) {
   const response = await fetch((session.serverUrl || CONFIG.serverUrl) + path, {
     method,
     headers: {'Content-Type': 'application/json', Authorization: `Extension ${session.token}`},
@@ -43,3 +43,15 @@ export async function addProducts(session, items, {campaignId}) {
   }
   return results;
 }
+
+// Cupons de um site: com a extensão conectada vêm também os cupons da sua loja e o que você já aprovou
+export async function loadCoupons(session, site) {
+  const path = `/${session ? 'ext' : 'public'}/coupons?site=${encodeURIComponent(site)}`;
+  if (session) return call(session, path);
+  const response = await fetch(CONFIG.serverUrl + path);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `Erro ${response.status}`);
+  return data;
+}
+
+export const reviewCoupons = (session, body) => call(session, '/ext/coupons/review', {method: 'POST', body});

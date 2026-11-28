@@ -1572,7 +1572,7 @@
     if (current) {
       const [links, q, sent] = await Promise.all([
         api.list('campaign_destinations', {campaign_id: current.id}, 'campaign_id', true),
-        db.from('campaign_queue').select('id, status, error, position, products (title, image_url, price)')
+        db.from('campaign_queue').select('id, status, error, position, products (title, image_url, price), coupons (code, discount, marketplace)')
           .eq('campaign_id', current.id).in('status', ['pending', 'sending', 'failed']).order('position', {ascending: true}).limit(QUEUE_LIMIT),
         api.count('campaign_queue', {campaign_id: current.id, status: 'sent'})
       ]);
@@ -1650,8 +1650,8 @@
             ${pending.length ? `<ol class="queue-list">${pending.map((i, n) => `
               <li>
                 <span class="q-pos">${n + 1}</span>
-                ${i.products && i.products.image_url ? `<img src="${esc(i.products.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb"><i class="fas fa-image" aria-hidden="true"></i></span>'}
-                <span class="q-title">${esc(i.products ? i.products.title : 'Produto')}<small>${i.products && i.products.price ? esc(AF.brl(i.products.price)) : ''}${i.status === 'sending' ? ' · enviando…' : ''}</small></span>
+                ${i.products && i.products.image_url ? `<img src="${esc(i.products.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="thumb"><i class="fas ${i.coupons ? 'fa-ticket' : 'fa-image'}" aria-hidden="true"></i></span>`}
+                <span class="q-title">${esc(i.coupons ? `Cupom ${AF.siteLabel(i.coupons.marketplace)}: ${i.coupons.code}` : i.products ? i.products.title : 'Produto')}<small>${i.coupons ? esc(i.coupons.discount || '') : i.products && i.products.price ? esc(AF.brl(i.products.price)) : ''}${i.status === 'sending' ? ' · enviando…' : ''}</small></span>
                 <button class="icon-btn danger" type="button" data-qdel="${esc(i.id)}" aria-label="Tirar da fila"><i class="fas fa-xmark" aria-hidden="true"></i></button>
               </li>`).join('')}</ol>`
               : `<div class="empty"><i class="fas fa-inbox" aria-hidden="true"></i>A fila está vazia.<div class="form-actions" style="justify-content:center"><a class="btn" href="#/buscar">Buscar produtos</a></div></div>`}`
@@ -2179,7 +2179,7 @@
 
   // ───────────────────────── Cupons ─────────────────────────
   function couponText(c) {
-    const store = AF.MARKETPLACES[c.marketplace].label;
+    const store = AF.siteLabel(c.marketplace);
     const lines = [
       `🎟️ *CUPOM ${store.toUpperCase()}*`,
       c.title ? `${c.title}` : '',
@@ -2193,19 +2193,160 @@
     return lines.filter((l, i) => l !== '' || i === 2).join('\n').replace(/\n{3,}/g, '\n\n').trim();
   }
 
+  const siteTag = key => `<span class="tag tag-off tag-mk">${mkIcon(key)}${esc(AF.siteLabel(key))}</span>`;
+  const fmtWhen = iso => new Date(iso).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'});
+
+  // Cupons captados nas páginas oficiais das lojas, esperando aprovação desta loja
+  async function mountAutoCoupons(box, campaigns, onChange) {
+    const st = {items: [], sources: [], site: '', selected: new Set(), busy: false, campaignId: ''};
+    try {
+      st.campaignId = localStorage.getItem('ofertiva_coupon_campaign') || '';
+    } catch {
+      st.campaignId = '';
+    }
+    if (!campaigns.some(c => c.id === st.campaignId)) st.campaignId = '';
+
+    if (api.demo || !SERVER_URL) {
+      box.innerHTML = `<h2>Captados nas lojas</h2>
+        <p>Com o servidor ligado, a Ofertiva lê sozinha as páginas oficiais de cupons da KaBuM!, Pichau e Magalu e traz tudo para você aprovar aqui.</p>`;
+      return;
+    }
+    box.innerHTML = '<h2>Captados nas lojas</h2><p>Carregando cupons…</p>';
+    try {
+      const out = await server('/coupons/pending?store_id=' + encodeURIComponent(state.storeId), {method: 'GET'});
+      st.items = out.items || [];
+      st.sources = out.sources || [];
+    } catch (error) {
+      box.innerHTML = `<h2>Captados nas lojas</h2><div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(error.message)}</div></div>`;
+      return;
+    }
+
+    const visible = () => st.items.filter(c => !st.site || c.site === st.site);
+    const sourcesLine = () => st.sources.map(s => {
+      if (s.ok === null) return `${esc(s.label)}: aguardando a primeira leitura`;
+      if (!s.ok) return `<span style="color:var(--accent)">${esc(s.label)}: não consegui ler (${esc(s.error || 'erro')})</span>`;
+      return `${esc(s.label)}: ${s.count} cupons · ${esc(fmtWhen(s.at))}`;
+    }).join(' &nbsp;·&nbsp; ');
+
+    const draw = () => {
+      const list = visible();
+      const counts = {};
+      st.items.forEach(c => { counts[c.site] = (counts[c.site] || 0) + 1; });
+      const sel = list.filter(c => st.selected.has(c.id)).length;
+      box.innerHTML = `
+        <h2>Captados nas lojas ${st.items.length ? `<span class="tag tag-soon">${st.items.length} para aprovar</span>` : ''}</h2>
+        <p>A Ofertiva lê as páginas oficiais de cupons da KaBuM!, Pichau e Magalu a cada 3 horas. Aprove os que quer divulgar:
+          eles entram em <b>Seus cupons</b> e, se você escolher uma campanha, na fila dela. Cupom que a loja tirar do ar ou que vencer não é publicado.</p>
+        ${st.sources.length ? `<p class="help" style="margin:.2rem 0 .8rem">${sourcesLine()}</p>` : ''}
+        ${st.items.length ? `
+          <div class="select-bar" style="padding:.4rem 0 .9rem">
+            <label class="select-all"><input type="checkbox" id="ac-all"${list.length && sel === list.length ? ' checked' : ''}>
+              <span>${sel ? `${sel} selecionado${sel === 1 ? '' : 's'}` : 'Selecionar todos'}</span></label>
+            <div class="select-actions">
+              <select class="select" id="ac-site" aria-label="Filtrar por loja" style="width:auto;max-width:100%">
+                <option value="">Todas as lojas (${st.items.length})</option>
+                ${Object.keys(counts).map(k => `<option value="${esc(k)}"${st.site === k ? ' selected' : ''}>${esc(AF.siteLabel(k))} (${counts[k]})</option>`).join('')}
+              </select>
+              <select class="select" id="ac-camp" aria-label="O que fazer ao aprovar" style="width:auto;max-width:100%">
+                <option value="">Ao aprovar: só salvar nos meus cupons</option>
+                ${campaigns.map(c => `<option value="${esc(c.id)}"${st.campaignId === c.id ? ' selected' : ''}>Ao aprovar: fila de "${esc(c.name)}"${c.active ? '' : ' (pausada)'}</option>`).join('')}
+              </select>
+              <button class="btn btn-sm" type="button" data-bulk="approve"${sel && !st.busy ? '' : ' disabled'}><i class="fas fa-check" aria-hidden="true"></i> Aprovar</button>
+              <button class="btn btn-outline btn-sm" type="button" data-bulk="dismiss"${sel && !st.busy ? '' : ' disabled'}>Ignorar</button>
+            </div>
+          </div>
+          <div class="item-list">${list.slice(0, 300).map(c => `
+            <article class="item no-thumb" style="grid-template-columns:auto 1fr auto">
+              <input type="checkbox" data-pick="${esc(c.id)}"${st.selected.has(c.id) ? ' checked' : ''} aria-label="Selecionar ${esc(c.code)}">
+              <div style="min-width:0">
+                <h3>${siteTag(c.site)} <code class="coupon-code">${esc(c.code)}</code></h3>
+                <p title="${esc(c.conditions || '')}">${esc([c.discount, c.title].filter(Boolean).join(' ') || 'Sem descrição')}
+                  ${c.expires_at ? ` · até ${esc(fmtWhen(c.expires_at))}` : ''}</p>
+              </div>
+              <div class="actions">
+                <button class="btn btn-sm" type="button" data-one="approve" data-id="${esc(c.id)}"${st.busy ? ' disabled' : ''}>Aprovar</button>
+                <button class="icon-btn" type="button" data-one="dismiss" data-id="${esc(c.id)}" aria-label="Ignorar ${esc(c.code)}"${st.busy ? ' disabled' : ''}><i class="fas fa-xmark" aria-hidden="true"></i></button>
+                ${c.url ? `<a class="icon-btn" href="${esc(c.url)}" target="_blank" rel="noopener" aria-label="Abrir na loja"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>` : ''}
+              </div>
+            </article>`).join('')}</div>`
+          : '<div class="empty"><i class="fas fa-circle-check" aria-hidden="true"></i>Nenhum cupom novo para aprovar.</div>'}`;
+    };
+
+    const decide = async (ids, action) => {
+      if (!ids.length || st.busy) return;
+      st.busy = true;
+      draw();
+      try {
+        const out = await server('/coupons/review', {body: {
+          store_id: state.storeId, catalog_ids: ids, action, campaign_id: action === 'approve' ? st.campaignId || null : null
+        }});
+        const ok = out.results.filter(r => r.ok && r.catalog_id);
+        const done = new Set(ok.map(r => r.catalog_id));
+        st.items = st.items.filter(c => !done.has(c.id));
+        done.forEach(id => st.selected.delete(id));
+        const queued = out.results.filter(r => r.queued).length;
+        const failed = out.results.filter(r => !r.ok);
+        if (action === 'approve') {
+          toast(`${ok.length} cupom${ok.length === 1 ? '' : 's'} aprovado${ok.length === 1 ? '' : 's'}${st.campaignId ? ` · ${queued} na fila` : ''}.` +
+            (failed.length ? ` ${failed.length} com erro: ${failed[0].error}` : ''), failed.length && !ok.length ? 'error' : undefined);
+          if (ok.length) onChange();
+        } else {
+          toast(`${ok.length} ignorado${ok.length === 1 ? '' : 's'}.`);
+        }
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      st.busy = false;
+      draw();
+    };
+
+    box.addEventListener('change', event => {
+      const t = event.target;
+      if (t.id === 'ac-site') {
+        st.site = t.value;
+      } else if (t.id === 'ac-camp') {
+        st.campaignId = t.value;
+        try {
+          localStorage.setItem('ofertiva_coupon_campaign', st.campaignId);
+        } catch {
+          // sem armazenamento
+        }
+      } else if (t.id === 'ac-all') {
+        visible().forEach(c => (t.checked ? st.selected.add(c.id) : st.selected.delete(c.id)));
+      } else if (t.dataset.pick) {
+        if (t.checked) st.selected.add(t.dataset.pick);
+        else st.selected.delete(t.dataset.pick);
+      } else {
+        return;
+      }
+      draw();
+    });
+    box.addEventListener('click', event => {
+      const b = event.target.closest('[data-bulk], [data-one]');
+      if (!b) return;
+      if (b.dataset.one) decide([b.dataset.id], b.dataset.one);
+      else decide(visible().filter(c => st.selected.has(c.id)).map(c => c.id), b.dataset.bulk);
+    });
+    draw();
+  }
+
   async function renderCoupons(editId) {
-    const coupons = await api.list('coupons', {store_id: state.storeId});
+    const [coupons, campaigns] = await Promise.all([
+      api.list('coupons', {store_id: state.storeId}),
+      api.list('campaigns', {store_id: state.storeId}, 'created_at', true)
+    ]);
     const editing = coupons.find(c => c.id === editId) || null;
     const today = new Date().toISOString().slice(0, 10);
 
     view.innerHTML = `${demoNotice()}
+      ${editing ? '' : '<section class="panel" id="auto-coupons"></section>'}
       <div class="two-col">
         <section class="panel">
           <h2>${editing ? 'Editar cupom' : 'Novo cupom'}</h2>
           <p>Cadastre os cupons das lojas e envie para os seus grupos com um clique.</p>
           <form id="coupon-form" class="form-grid" novalidate>
             <div class="field"><label for="cp-mkt">Loja</label>
-              <select class="select" id="cp-mkt">${Object.entries(AF.MARKETPLACES).map(([k, m]) =>
+              <select class="select" id="cp-mkt">${Object.entries(AF.COUPON_SITES).map(([k, m]) =>
                 `<option value="${k}"${editing && editing.marketplace === k ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select></div>
             <div class="field"><label for="cp-code">Código do cupom</label>
               <input class="input" id="cp-code" maxlength="60" required placeholder="EX.: OFERTA10" value="${esc(editing ? editing.code : '')}" style="text-transform:uppercase"></div>
@@ -2232,20 +2373,22 @@
         </section>
       </div>
 
-      <section class="panel">
+      <section class="panel" id="my-coupons">
         <h2>Seus cupons (${coupons.length})</h2>
         ${coupons.length ? `<div class="item-list">${coupons.map(c => {
           const expired = c.expires_at && c.expires_at < today;
           return `
           <article class="item no-thumb${expired || !c.active ? ' is-muted' : ''}">
             <div style="min-width:0">
-              <h3><span class="tag tag-off tag-mk">${mkIcon(c.marketplace)}${esc(AF.MARKETPLACES[c.marketplace].label)}</span> <code class="coupon-code">${esc(c.code)}</code>
-                ${expired ? '<span class="tag tag-soon">Vencido</span>' : ''}</h3>
+              <h3>${siteTag(c.marketplace)} <code class="coupon-code">${esc(c.code)}</code>
+                ${expired ? '<span class="tag tag-soon">Vencido</span>' : !c.active ? '<span class="tag tag-soon">Fora do ar na loja</span>' : ''}
+                ${c.catalog_id ? '<span class="tag tag-off">Captado</span>' : ''}</h3>
               <p>${esc([c.discount, c.title].filter(Boolean).join(' · ') || 'Sem descrição')}
                 ${c.expires_at ? ` · até ${esc(new Date(c.expires_at + 'T12:00:00').toLocaleDateString('pt-BR'))}` : ''}</p>
             </div>
             <div class="actions">
               <button class="btn btn-sm" type="button" data-cact="send" data-id="${esc(c.id)}"><i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar</button>
+              ${campaigns.length && SERVER_URL && !api.demo ? `<button class="icon-btn" type="button" data-cact="queue" data-id="${esc(c.id)}" aria-label="Colocar na fila de uma campanha" title="Colocar na fila de uma campanha"><i class="fas fa-list-ol" aria-hidden="true"></i></button>` : ''}
               <button class="icon-btn" type="button" data-cact="copy" data-id="${esc(c.id)}" aria-label="Copiar código"><i class="fas fa-copy" aria-hidden="true"></i></button>
               <button class="icon-btn" type="button" data-cact="edit" data-id="${esc(c.id)}" aria-label="Editar"><i class="fas fa-pen" aria-hidden="true"></i></button>
               <button class="icon-btn danger" type="button" data-cact="del" data-id="${esc(c.id)}" aria-label="Excluir"><i class="fas fa-trash" aria-hidden="true"></i></button>
@@ -2253,6 +2396,8 @@
           </article>`;
         }).join('')}</div>` : '<div class="empty"><i class="fas fa-ticket" aria-hidden="true"></i>Nenhum cupom cadastrado ainda.</div>'}
       </section>`;
+
+    if (!editing) mountAutoCoupons($('auto-coupons'), campaigns, () => renderCoupons());
 
     const read = () => ({
       store_id: state.storeId,
@@ -2300,15 +2445,29 @@
     const cancel = $('cp-cancel');
     if (cancel) cancel.addEventListener('click', () => renderCoupons());
 
-    const list = view.querySelector('.item-list');
+    const list = $('my-coupons').querySelector('.item-list');
     if (!list) return;
     list.addEventListener('click', async event => {
       const b = event.target.closest('[data-cact]');
       if (!b) return;
       const c = coupons.find(x => x.id === b.dataset.id);
+      if (!c) return;
       if (b.dataset.cact === 'copy') copy(c.code);
       if (b.dataset.cact === 'edit') renderCoupons(c.id);
       if (b.dataset.cact === 'send') openSendModal([{product: {id: null, image_url: null, title: c.code}, text: couponText(c)}]);
+      if (b.dataset.cact === 'queue') {
+        const names = campaigns.map((x, n) => `${n + 1}. ${x.name}`).join('\n');
+        const pick = campaigns.length === 1 ? '1' : prompt(`Colocar o cupom ${c.code} na fila de qual campanha?\n\n${names}\n\nDigite o número:`, '1');
+        const camp = campaigns[parseInt(pick, 10) - 1];
+        if (!camp) return;
+        try {
+          const out = await server('/coupons/review', {body: {store_id: state.storeId, coupon_ids: [c.id], action: 'approve', campaign_id: camp.id}});
+          const r = out.results[0] || {};
+          toast(r.queued ? `Cupom na fila de "${camp.name}".` : (r.error || 'Não entrou na fila.'), r.queued ? undefined : 'error');
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+      }
       if (b.dataset.cact === 'del' && confirm(`Excluir o cupom ${c.code}?`)) {
         await api.remove('coupons', c.id);
         toast('Cupom excluído.');

@@ -1,11 +1,12 @@
 // Painel lateral da Ofertiva: produtos capturados nas lojas, cupom por oferta e envio para campanhas.
 import {CONFIG} from './config.js';
-import {addProducts, getSession, loadContext, logout, saveAccount} from './lib.js';
+import {addProducts, getSession, loadContext, logout, reviewCoupons, saveAccount} from './lib.js';
+import {COUPON_SITES, siteOf} from './sites.js';
 import {findAmazonTags} from './extractors.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
-const LABELS = {amazon: 'Amazon', magalu: 'Magalu', shopee: 'Shopee', mercadolivre: 'Mercado Livre'};
+const LABELS = {amazon: 'Amazon', magalu: 'Magalu', shopee: 'Shopee', mercadolivre: 'Mercado Livre', kabum: 'KaBuM!', pichau: 'Pichau'};
 const COLORS = {amazon: '#ff9900', magalu: '#0086ff', shopee: '#ee4d2d', mercadolivre: '#ffe600'};
 const LOGOS = {amazon: 'amazon-mark.svg', magalu: 'magalu-mark.webp', shopee: 'shopee-mark.svg', mercadolivre: 'mercadolivre-mark.svg'};
 const logo = (mk, cls) => LOGOS[mk] ? `<img class="${cls}${mk === 'amazon' ? ' on-white' : ''}" src="brands/${LOGOS[mk]}" alt="">` : '';
@@ -19,7 +20,7 @@ const SITE_TESTS = {
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
 const brl = v => (v == null ? '' : Number(v).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'}));
 
-const state = {session: null, ctx: null, captured: [], tab: null, sending: false};
+const state = {session: null, ctx: null, captured: [], tab: null, sending: false, coupons: null, couponCampaign: ''};
 
 $('version').textContent = 'v' + chrome.runtime.getManifest().version;
 $('open-panel').addEventListener('click', () => chrome.tabs.create({url: CONFIG.appUrl + '#/buscar'}));
@@ -87,12 +88,54 @@ async function detectionSection() {
   return '';
 }
 
+// Cupons do site aberto: copiar ou mandar para a fila de uma campanha
+function couponsSection() {
+  const data = state.coupons;
+  if (!data) return '';
+  const items = data.items || [];
+  const label = data.label || '';
+  if (!items.length) {
+    return `<div class="section"><h2>Cupons ${esc(label)}</h2>
+      <p class="muted" style="margin-top:.3rem">Nenhum cupom ativo encontrado agora. A Ofertiva confere as páginas das lojas a cada 3 horas.</p></div>`;
+  }
+  const campaigns = state.ctx ? state.ctx.campaigns : [];
+  const canQueue = Boolean(state.session && campaigns.length);
+  return `
+    <div class="section">
+      <h2>Cupons ${esc(label)} (${items.length})</h2>
+      ${canQueue ? `<label class="lbl" for="cp-camp" style="margin-top:.5rem">Mandar para a fila de</label>
+        <select id="cp-camp">${campaigns.map(c => `<option value="${esc(c.id)}"${state.couponCampaign === c.id ? ' selected' : ''}>${esc(c.name)}${c.active ? '' : ' (pausada)'}</option>`).join('')}</select>` : ''}
+      ${state.session ? '' : '<p class="muted" style="margin:.35rem 0 0">Conecte a extensão para mandar cupons para os grupos.</p>'}
+      <div class="coupons">${items.map((c, n) => `
+        <div class="coupon">
+          <div style="min-width:0;flex:1">
+            <code>${esc(c.code)}</code>${c.review === 'approved' || c.origin === 'meu' ? ' <span class="badge off" title="Já está nos seus cupons">✓ seu</span>' : ''}
+            <div class="muted small" title="${esc(c.conditions || '')}">${esc([c.discount, c.title].filter(Boolean).join(' ') || 'Cupom da loja')}</div>
+          </div>
+          <button class="icon" type="button" data-cpcopy="${n}" title="Copiar código">⧉</button>
+          ${canQueue ? `<button class="btn small" type="button" data-cpq="${n}">Na fila</button>` : ''}
+        </div>`).join('')}</div>
+    </div>`;
+}
+
+async function loadSiteCoupons(fresh) {
+  const site = state.tab && state.tab.url ? siteOf(state.tab.url) : null;
+  if (!site) {
+    state.coupons = null;
+    return;
+  }
+  const res = await chrome.runtime.sendMessage({type: 'getCoupons', site, fresh}).catch(() => null);
+  state.coupons = res && res.ok ? res : {label: COUPON_SITES[site].label, items: []};
+}
+
 function siteSection() {
   const tab = state.tab;
   const mk = tab && tab.url ? marketplaceOf(tab.url) : null;
+  if (!mk && tab && tab.url && siteOf(tab.url)) return couponsSection(); // Kabum, Pichau: só cupons
   if (!mk) {
     return `<div class="section"><h2>Abra uma loja para capturar</h2>
-      <p class="muted" style="margin-top:.3rem">Na Amazon, Magalu, Shopee ou Mercado Livre aparece o botão da Ofertiva em cada produto. Clique nele para capturar.</p></div>`;
+      <p class="muted" style="margin-top:.3rem">Na Amazon, Magalu, Shopee ou Mercado Livre aparece o botão da Ofertiva em cada produto. Clique nele para capturar.
+        Na KaBuM! e na Pichau aparecem os cupons do site.</p></div>`;
   }
   const warn = accountWarning(mk);
   return `
@@ -103,7 +146,7 @@ function siteSection() {
         <button class="btn small" type="button" data-act="capture-all">+ Capturar todos da página</button>
       </div>
       ${warn ? `<div class="msg warn" style="margin-top:.55rem">${warn}</div>` : ''}
-    </div>`;
+    </div>${couponsSection()}`;
 }
 
 function accountWarning(mk) {
@@ -204,6 +247,34 @@ async function render() {
 
 // ── Eventos ──
 main.addEventListener('click', async event => {
+  const cp = event.target.closest('[data-cpcopy], [data-cpq]');
+  if (cp && state.coupons) {
+    const c = state.coupons.items[Number(cp.dataset.cpcopy ?? cp.dataset.cpq)];
+    if (!c) return;
+    if (cp.dataset.cpcopy != null) {
+      await navigator.clipboard.writeText(c.code).catch(() => {});
+      cp.textContent = '✓';
+      setTimeout(() => { cp.textContent = '⧉'; }, 1400);
+      return;
+    }
+    const campaignId = $('cp-camp') ? $('cp-camp').value : '';
+    cp.disabled = true;
+    cp.textContent = '…';
+    try {
+      const out = await reviewCoupons(state.session, {
+        catalog_ids: c.catalog_id ? [c.catalog_id] : [], coupon_ids: c.catalog_id ? [] : [c.coupon_id || c.id],
+        action: 'approve', campaign_id: campaignId || null
+      });
+      const r = out.results.find(x => x.queued) || out.results[0] || {};
+      cp.textContent = r.queued ? '✓ Na fila' : 'Erro';
+      if (!r.queued) cp.title = r.error || 'Não entrou na fila.';
+      c.review = 'approved';
+    } catch (error) {
+      cp.textContent = 'Erro';
+      cp.title = error.message;
+    }
+    return;
+  }
   const el = event.target.closest('[data-act], [data-del]');
   if (!el) return;
   if (el.dataset.del) {
@@ -258,6 +329,10 @@ main.addEventListener('click', async event => {
 
 main.addEventListener('change', async event => {
   const t = event.target;
+  if (t.id === 'cp-camp') {
+    state.couponCampaign = t.value;
+    return;
+  }
   if (t.id === 'sel-all') {
     await saveCaptured(state.captured.map(i => ({...i, selected: t.checked})));
   } else if (t.dataset.sel) {
@@ -309,6 +384,7 @@ chrome.storage.onChanged.addListener(async changes => {
   }
   if (changes.session) {
     state.session = await getSession();
+    await loadSiteCoupons(true);
     state.ctx = state.session ? await loadContext(state.session).catch(() => null) : null;
     $('who').textContent = state.session ? `${state.session.email || ''}${state.ctx && state.ctx.store ? ' · ' + state.ctx.store.name : ''}` : 'Capture e organize suas ofertas';
     render();
@@ -317,7 +393,9 @@ chrome.storage.onChanged.addListener(async changes => {
 
 async function refreshTab() {
   const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+  const changed = !state.tab || !tab || siteOf(state.tab.url || '') !== siteOf(tab.url || '');
   state.tab = tab || null;
+  if (changed) await loadSiteCoupons(false);
   render();
 }
 chrome.tabs.onActivated.addListener(refreshTab);

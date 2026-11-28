@@ -1495,6 +1495,13 @@ fieldset.field legend {
   flex-shrink: 0;
 }
 
+/* Logo da loja dentro de uma etiqueta numa lista: não herda o tamanho de miniatura de .item img */
+.item img.mk-ico {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+}
+
 .tag-mk {
   display: inline-flex;
   align-items: center;

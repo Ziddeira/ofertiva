@@ -1,5 +1,5 @@
 // Mesma regra de modelos do painel (js/affiliate.js → renderTemplate), usada pelo agendador.
-const LABELS = {amazon: 'Amazon', shopee: 'Shopee', mercadolivre: 'Mercado Livre', magalu: 'Magalu'};
+const LABELS = {amazon: 'Amazon', shopee: 'Shopee', mercadolivre: 'Mercado Livre', magalu: 'Magalu', kabum: 'KaBuM!', pichau: 'Pichau'};
 
 const brl = value => (value == null || value === '' || isNaN(value))
   ? ''
@@ -30,3 +30,19 @@ export function renderTemplate(body, product) {
 }
 
 export const DEFAULT_TEMPLATE = '🔥 *{titulo}*\n\nDe ~{preco_antigo}~\n💰 Por *{preco}*\n📉 {desconto} OFF\n🏷️ Cupom: *{cupom}*\n\n👉 {link}';
+
+// Mesma mensagem de cupom do painel (js/app.js → couponText)
+export function couponText(c) {
+  const store = LABELS[c.marketplace] || '';
+  const lines = [
+    `🎟️ *CUPOM ${store.toUpperCase()}*`,
+    c.title ? `${c.title}` : '',
+    '',
+    `Código: *${c.code}*`,
+    c.discount ? `💸 ${c.discount}` : '',
+    c.min_purchase ? `🛒 Compra mínima: ${brl(c.min_purchase)}` : '',
+    c.expires_at ? `⏰ Válido até ${new Date(c.expires_at + 'T12:00:00').toLocaleDateString('pt-BR', {timeZone: 'America/Sao_Paulo'})}` : '',
+    c.url ? `\n👉 ${c.url}` : ''
+  ];
+  return lines.filter((l, i) => l !== '' || i === 2).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+}
