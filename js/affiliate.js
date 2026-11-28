@@ -34,7 +34,7 @@
       color: '#0086ff',
       field: 'Nome da sua loja no Influenciador Magalu',
       placeholder: 'minhaloja',
-      help: 'É o final do endereço da sua loja: magazinevoce.com.br/magazine<b>minhaloja</b>.',
+      help: 'Pode colar o link inteiro da sua loja (ex.: magazinevoce.com.br/magazine<b>minhaloja</b>) que a Ofertiva pega só o nome.',
       pattern: /^[a-z0-9_-]{2,}$/i,
       ready: true,
       links: [
@@ -178,5 +178,41 @@
       .trim();
   }
 
-  window.OfertivaAffiliate = {MARKETPLACES, detectMarketplace, convert, renderTemplate, brl, discount};
+  // Aceita o que a pessoa colar (link inteiro, com ou sem https, com "magazine", "tag=" etc.)
+  // e devolve só o identificador que o conversor precisa.
+  function normalizeIdentifier(marketplace, raw) {
+    let value = String(raw || '').trim();
+    if (!value) return '';
+
+    const asUrl = () => {
+      try {
+        return new URL(/^https?:\/\//i.test(value) ? value : 'https://' + value);
+      } catch {
+        return null;
+      }
+    };
+
+    if (marketplace === 'magalu') {
+      if (/magazinevoce\.com\.br/i.test(value)) {
+        const url = asUrl();
+        value = url ? url.pathname.split('/').filter(Boolean)[0] || '' : value;
+      }
+      value = value.replace(/^\/+|\/+$/g, '').replace(/^magazine/i, '');
+      return value.toLowerCase();
+    }
+
+    if (marketplace === 'amazon') {
+      const fromLink = value.match(/[?&]tag=([^&#\s]+)/i);
+      if (fromLink) value = decodeURIComponent(fromLink[1]);
+      return value.toLowerCase();
+    }
+
+    if (marketplace === 'shopee') {
+      return value.replace(/\D/g, '');
+    }
+
+    return value;
+  }
+
+  window.OfertivaAffiliate = {MARKETPLACES, detectMarketplace, convert, renderTemplate, brl, discount, normalizeIdentifier};
 })();

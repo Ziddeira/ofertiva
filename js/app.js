@@ -729,7 +729,8 @@
         event.preventDefault();
         const key = form.dataset.mkt;
         const m = AF.MARKETPLACES[key];
-        const value = form.identifier.value.trim();
+        const value = AF.normalizeIdentifier(key, form.identifier.value);
+        form.identifier.value = value;
         if (!m.pattern.test(value)) {
           toast(`Formato inválido. Exemplo: ${m.placeholder}`, 'error');
           form.identifier.focus();
