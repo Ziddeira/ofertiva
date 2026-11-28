@@ -301,7 +301,7 @@
     cupons: {title: 'Cupons', render: renderCoupons},
     landing: {title: 'Landing pages', render: () => renderSoon('landing')},
     modelos: {title: 'Modelos de mensagem', render: renderTemplates},
-    campanhas: {title: 'Campanhas', render: () => renderSoon('campanhas')},
+    campanhas: {title: 'Campanhas', render: renderCampaigns},
     whatsapp: {title: 'WhatsApp e grupos', render: renderWhatsApp},
     'bot-nicho': {title: 'Bot por nicho', render: () => renderSoon('bot-nicho')},
     espelhamento: {title: 'Espelhamento de grupos', render: () => renderSoon('espelhamento')},
@@ -1136,7 +1136,8 @@
     {key: 'amazon', label: 'Amazon'},
     {key: 'magalu', label: 'Magalu'}
   ];
-  const searchState = {tab: 'shopee', keyword: '', sort: 'relevancia', page: 1, items: [], hasNext: false, selected: new Set()};
+  const QUEUE_LIMIT = 500;
+  const searchState = {tab: 'shopee', keyword: '', sort: 'vendidos', page: 1, items: [], hasNext: false};
 
   const pct = rate => {
     if (rate == null || isNaN(rate)) return '';
@@ -1237,47 +1238,86 @@
       return;
     }
 
+    // Campanhas da loja: marcar um produto = colocar na fila da campanha escolhida
+    const campaigns = await api.list('campaigns', {store_id: state.storeId}, 'created_at', true);
+    let campaignId = null;
+    try {
+      campaignId = sessionStorage.getItem('ofertiva_campaign');
+    } catch {
+      campaignId = null;
+    }
+    if (!campaigns.some(c => c.id === campaignId)) campaignId = campaigns.length ? campaigns[0].id : null;
+
     body.innerHTML = `
       <form class="panel search-form" id="search-form" role="search">
         <div class="field grow">
           <label for="search-q">Produto</label>
-          <input class="input" id="search-q" type="search" maxlength="100" placeholder="Ex.: fone bluetooth, air fryer, tênis…" value="${esc(searchState.keyword)}" required>
+          <input class="input" id="search-q" type="search" maxlength="100" placeholder="Ex.: fone bluetooth, air fryer, tênis…" value="${esc(searchState.keyword || 'ofertas')}" required>
         </div>
         <div class="field">
           <label for="search-sort">Ordenar por</label>
           <select class="select" id="search-sort">
-            ${[['relevancia', 'Relevância'], ['vendidos', 'Mais vendidos'], ['comissao', 'Maior comissão'], ['menor_preco', 'Menor preço'], ['maior_preco', 'Maior preço']]
+            ${[['vendidos', 'Mais vendidos'], ['relevancia', 'Relevância'], ['comissao', 'Maior comissão'], ['menor_preco', 'Menor preço'], ['maior_preco', 'Maior preço']]
               .map(([v, l]) => `<option value="${v}"${v === searchState.sort ? ' selected' : ''}>${l}</option>`).join('')}
           </select>
         </div>
         <button class="btn" type="submit"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Buscar</button>
       </form>
-      <div class="panel select-bar" id="select-bar">
-        <label class="select-all"><input type="checkbox" id="sel-all"> <span><strong>Selecionar produtos</strong><small id="sel-count"></small></span></label>
-        <div class="select-actions">
-          <button class="btn btn-outline btn-sm" type="button" id="act-save"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Salvar nas ofertas</button>
-          <button class="btn btn-sm" type="button" id="act-send"><i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar agora</button>
-        </div>
+
+      <div class="panel queue-bar" id="queue-bar">
+        ${campaigns.length ? `
+          <div class="field queue-target">
+            <label for="queue-campaign"><i class="fas fa-bolt" aria-hidden="true"></i> Produtos marcados vão para a fila da campanha</label>
+            <select class="select" id="queue-campaign">
+              ${campaigns.map(c => `<option value="${esc(c.id)}"${c.id === campaignId ? ' selected' : ''}>${esc(c.name)}${c.active ? '' : ' (pausada)'}</option>`).join('')}
+            </select>
+          </div>
+          <div class="queue-stats">
+            <span class="stat-chip"><strong id="q-count">0</strong> / ${QUEUE_LIMIT}<small>na fila</small></span>
+            <label class="select-all"><input type="checkbox" id="sel-all"> <span>Marcar todos</span></label>
+            <a class="btn btn-outline btn-sm" href="#/campanhas"><i class="fas fa-list" aria-hidden="true"></i> Ver fila</a>
+          </div>` : `
+          <div class="notice" style="margin:0;flex:1"><i class="fas fa-bolt" aria-hidden="true"></i>
+            <div>Crie uma <strong>campanha</strong> para que os produtos marcados entrem numa fila e sejam publicados sozinhos nos seus grupos.</div></div>
+          <a class="btn" href="#/campanhas"><i class="fas fa-plus" aria-hidden="true"></i> Criar campanha</a>`}
       </div>
+
       <div class="product-grid" id="product-grid"></div>
       <div class="form-actions" style="justify-content:center"><button class="btn btn-outline" type="button" id="load-more" hidden>Carregar mais</button></div>`;
 
     const grid = $('product-grid');
+    const queued = new Map(); // external_id → {queueId, productId}
+
+    // Carrega o que já está na fila desta campanha (para mostrar marcado)
+    const loadQueue = async () => {
+      queued.clear();
+      if (!campaignId) return;
+      const {data, error} = await db.from('campaign_queue')
+        .select('id, product_id, products (external_id)').eq('campaign_id', campaignId).eq('status', 'pending');
+      if (error) throw error;
+      data.forEach(r => r.products && r.products.external_id && queued.set(r.products.external_id, {queueId: r.id, productId: r.product_id}));
+    };
 
     const updateBar = () => {
-      const n = searchState.selected.size;
-      $('sel-count').textContent = `${n} de ${searchState.items.length} selecionados`;
-      $('sel-all').checked = n > 0 && n === searchState.items.length;
-      $('sel-all').indeterminate = n > 0 && n < searchState.items.length;
-      $('act-save').disabled = $('act-send').disabled = n === 0;
-      $('select-bar').hidden = searchState.items.length === 0;
+      if ($('q-count')) $('q-count').textContent = String(queued.size);
+      const all = $('sel-all');
+      if (all) {
+        const shown = searchState.items.filter(p => queued.has(p.external_id)).length;
+        all.checked = shown > 0 && shown === searchState.items.length;
+        all.indeterminate = shown > 0 && shown < searchState.items.length;
+        all.disabled = !searchState.items.length;
+      }
       $('load-more').hidden = !searchState.hasNext;
     };
 
-    const cardHtml = (p, i) => `
-      <article class="pcard${searchState.selected.has(i) ? ' is-selected' : ''}" data-i="${i}">
-        <label class="pcard-check"><input type="checkbox" data-sel="${i}"${searchState.selected.has(i) ? ' checked' : ''} aria-label="Selecionar ${esc(p.title)}"></label>
+    const cardHtml = (p, i) => {
+      const inQueue = queued.has(p.external_id);
+      return `
+      <article class="pcard${inQueue ? ' is-selected' : ''}" data-i="${i}">
+        <label class="pcard-check" title="${campaignId ? 'Adicionar à fila da campanha' : 'Crie uma campanha primeiro'}">
+          <input type="checkbox" data-sel="${i}"${inQueue ? ' checked' : ''}${campaignId ? '' : ' disabled'} aria-label="Adicionar à fila: ${esc(p.title)}"></label>
         ${p.discount_pct ? `<span class="pcard-off">-${esc(p.discount_pct)}%</span>` : ''}
+        ${inQueue ? '<span class="pcard-queued"><i class="fas fa-bolt" aria-hidden="true"></i> Na fila</span>' : ''}
         <div class="pcard-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>
         <div class="pcard-body">
           <h3 title="${esc(p.title)}">${esc(p.title)}</h3>
@@ -1289,16 +1329,62 @@
           ${p.shop_name ? `<p class="pcard-shop"><i class="fas fa-store" aria-hidden="true"></i> ${esc(p.shop_name)}</p>` : ''}
         </div>
         <div class="pcard-actions">
+          <button class="icon-btn" type="button" data-send="${i}" aria-label="Enviar agora para os grupos"><i class="fas fa-paper-plane" aria-hidden="true"></i></button>
           <button class="icon-btn" type="button" data-copy="${i}" aria-label="Copiar link de afiliado"><i class="fas fa-copy" aria-hidden="true"></i></button>
           <a class="icon-btn" href="${esc(p.affiliate_url || p.original_url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir produto"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
         </div>
       </article>`;
+    };
 
     const drawGrid = () => {
       grid.innerHTML = searchState.items.length
         ? searchState.items.map(cardHtml).join('')
         : (searchState.keyword ? '<div class="empty"><i class="fas fa-box-open" aria-hidden="true"></i>Nenhum produto encontrado.</div>' : '');
       updateBar();
+    };
+
+    // Salva o produto (ou reaproveita o já salvo com o mesmo código da Shopee)
+    const ensureProduct = async p => {
+      const {data, error} = await db.from('products').select('id')
+        .eq('store_id', state.storeId).eq('marketplace', 'shopee').eq('external_id', p.external_id).limit(1);
+      if (error) throw error;
+      if (data.length) return data[0].id;
+      const saved = await api.insert('products', {
+        store_id: state.storeId,
+        marketplace: 'shopee',
+        source: 'busca',
+        external_id: p.external_id,
+        original_url: p.original_url,
+        affiliate_url: p.affiliate_url,
+        title: p.title,
+        image_url: p.image_url,
+        price: p.price,
+        old_price: p.old_price,
+        discount_pct: p.discount_pct,
+        commission_rate: p.commission_rate != null ? (Number(p.commission_rate) > 1 ? Number(p.commission_rate) / 100 : Number(p.commission_rate)) : null,
+        sales: p.sales,
+        shop_name: p.shop_name
+      });
+      return saved.id;
+    };
+
+    const addToQueue = async p => {
+      if (queued.has(p.external_id)) return;
+      if (queued.size >= QUEUE_LIMIT) throw new Error(`A fila aceita até ${QUEUE_LIMIT} produtos.`);
+      const productId = await ensureProduct(p);
+      const {data, error} = await db.from('campaign_queue')
+        .upsert({user_id: state.user.id, campaign_id: campaignId, product_id: productId, status: 'pending', position: Date.now() / 1000},
+          {onConflict: 'campaign_id,product_id'})
+        .select('id').single();
+      if (error) throw error;
+      queued.set(p.external_id, {queueId: data.id, productId});
+    };
+
+    const removeFromQueue = async p => {
+      const q = queued.get(p.external_id);
+      if (!q) return;
+      await api.remove('campaign_queue', q.queueId);
+      queued.delete(p.external_id);
     };
 
     const runSearch = async append => {
@@ -1311,7 +1397,6 @@
         });
         searchState.items = append ? searchState.items.concat(out.items) : out.items;
         searchState.hasNext = out.hasNextPage;
-        if (!append) searchState.selected.clear();
         drawGrid();
       } catch (error) {
         if (!append) grid.innerHTML = `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(error.message)}</div></div>`;
@@ -1333,84 +1418,315 @@
       runSearch(true);
     });
 
-    grid.addEventListener('change', event => {
+    const campaignSelect = $('queue-campaign');
+    if (campaignSelect) {
+      campaignSelect.addEventListener('change', async () => {
+        campaignId = campaignSelect.value;
+        try {
+          sessionStorage.setItem('ofertiva_campaign', campaignId);
+        } catch {
+          // ignora
+        }
+        await loadQueue();
+        drawGrid();
+      });
+    }
+
+    grid.addEventListener('change', async event => {
       const box = event.target.closest('[data-sel]');
       if (!box) return;
-      const i = Number(box.dataset.sel);
-      box.checked ? searchState.selected.add(i) : searchState.selected.delete(i);
-      box.closest('.pcard').classList.toggle('is-selected', box.checked);
+      const p = searchState.items[Number(box.dataset.sel)];
+      box.disabled = true;
+      try {
+        if (box.checked) {
+          await addToQueue(p);
+          toast('Adicionado à fila da campanha.');
+        } else {
+          await removeFromQueue(p);
+          toast('Removido da fila.');
+        }
+      } catch (error) {
+        box.checked = !box.checked;
+        toast(error.message || 'Erro ao atualizar a fila.', 'error');
+      }
+      const card = box.closest('.pcard');
+      card.outerHTML = cardHtml(p, Number(box.dataset.sel));
       updateBar();
     });
 
-    grid.addEventListener('click', event => {
+    grid.addEventListener('click', async event => {
       const c = event.target.closest('[data-copy]');
       if (c) {
         const p = searchState.items[Number(c.dataset.copy)];
         copy(p.affiliate_url || p.original_url);
-      }
-    });
-
-    $('sel-all').addEventListener('change', event => {
-      searchState.selected = event.target.checked ? new Set(searchState.items.map((_, i) => i)) : new Set();
-      drawGrid();
-    });
-
-    const saveSelected = async () => {
-      const chosen = [...searchState.selected].sort((a, b) => a - b).map(i => searchState.items[i]);
-      const saved = [];
-      for (const p of chosen) {
-        saved.push(await api.insert('products', {
-          store_id: state.storeId,
-          marketplace: 'shopee',
-          source: 'busca',
-          external_id: p.external_id,
-          original_url: p.original_url,
-          affiliate_url: p.affiliate_url,
-          title: p.title,
-          image_url: p.image_url,
-          price: p.price,
-          old_price: p.old_price,
-          discount_pct: p.discount_pct,
-          commission_rate: p.commission_rate != null ? (Number(p.commission_rate) > 1 ? Number(p.commission_rate) / 100 : Number(p.commission_rate)) : null,
-          sales: p.sales,
-          shop_name: p.shop_name
-        }));
-      }
-      return saved;
-    };
-
-    $('act-save').addEventListener('click', async event => {
-      event.currentTarget.disabled = true;
-      try {
-        const saved = await saveSelected();
-        toast(`${saved.length} oferta${saved.length > 1 ? 's' : ''} salva${saved.length > 1 ? 's' : ''}!`);
-        searchState.selected.clear();
-        drawGrid();
-      } catch (error) {
-        toast('Erro ao salvar: ' + (error.message || ''), 'error');
-        updateBar();
-      }
-    });
-
-    $('act-send').addEventListener('click', async event => {
-      const template = await defaultTemplate();
-      if (!template) {
-        toast('Crie um modelo de mensagem primeiro.', 'error');
         return;
       }
-      event.currentTarget.disabled = true;
-      try {
-        const saved = await saveSelected();
-        searchState.selected.clear();
-        drawGrid();
-        openSendModal(saved.map(p => ({product: p, text: AF.renderTemplate(template.body, p)})));
-      } catch (error) {
-        toast('Erro: ' + (error.message || ''), 'error');
-        updateBar();
+      const s = event.target.closest('[data-send]');
+      if (s) {
+        const template = await defaultTemplate();
+        if (!template) {
+          toast('Crie um modelo de mensagem primeiro.', 'error');
+          return;
+        }
+        const p = searchState.items[Number(s.dataset.send)];
+        try {
+          const productId = await ensureProduct(p);
+          openSendModal([{product: {...p, id: productId}, text: AF.renderTemplate(template.body, p)}]);
+        } catch (error) {
+          toast(error.message, 'error');
+        }
       }
     });
 
+    const allBox = $('sel-all');
+    if (allBox) {
+      allBox.addEventListener('change', async () => {
+        allBox.disabled = true;
+        let changed = 0;
+        try {
+          for (const p of searchState.items) {
+            if (allBox.checked && !queued.has(p.external_id)) {
+              await addToQueue(p);
+              changed += 1;
+            } else if (!allBox.checked && queued.has(p.external_id)) {
+              await removeFromQueue(p);
+              changed += 1;
+            }
+          }
+          toast(allBox.checked ? `${changed} produto(s) adicionados à fila.` : `${changed} produto(s) removidos da fila.`);
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+        drawGrid();
+      });
+    }
+
+    try {
+      await loadQueue();
+    } catch (error) {
+      toast('Não consegui ler a fila: ' + error.message, 'error');
+    }
     drawGrid();
+
+    // Os produtos já aparecem ao abrir a tela
+    if (!searchState.items.length) {
+      searchState.keyword = searchState.keyword || 'ofertas';
+      searchState.page = 1;
+      runSearch(false);
+    }
+  }
+
+  // ───────────────────────── Campanhas automáticas ─────────────────────────
+  const DAY_LABELS = [['1', 'Seg'], ['2', 'Ter'], ['3', 'Qua'], ['4', 'Qui'], ['5', 'Sex'], ['6', 'Sáb'], ['0', 'Dom']];
+
+  async function renderCampaigns(selectedId) {
+    if (api.demo) {
+      view.innerHTML = `${demoNotice()}<div class="notice"><i class="fas fa-plug" aria-hidden="true"></i><div>Campanhas precisam do Supabase configurado.</div></div>`;
+      return;
+    }
+    const [campaigns, templates, groups] = await Promise.all([
+      api.list('campaigns', {store_id: state.storeId}, 'created_at', true),
+      api.list('message_templates', {store_id: state.storeId}, 'created_at', true),
+      api.list('destinations', {store_id: state.storeId, channel: 'whatsapp'}, 'name', true)
+    ]);
+
+    let current = null;
+    if (selectedId !== '__new') {
+      let saved = null;
+      try {
+        saved = sessionStorage.getItem('ofertiva_campaign');
+      } catch {
+        saved = null;
+      }
+      current = campaigns.find(c => c.id === (selectedId || saved)) || campaigns[0] || null;
+    }
+    if (current) {
+      try {
+        sessionStorage.setItem('ofertiva_campaign', current.id);
+      } catch {
+        // ignora
+      }
+    }
+
+    let chosen = new Set();
+    let queue = [];
+    let sentCount = 0;
+    if (current) {
+      const [links, q, sent] = await Promise.all([
+        api.list('campaign_destinations', {campaign_id: current.id}, 'campaign_id', true),
+        db.from('campaign_queue').select('id, status, error, position, products (title, image_url, price)')
+          .eq('campaign_id', current.id).in('status', ['pending', 'sending', 'failed']).order('position', {ascending: true}).limit(QUEUE_LIMIT),
+        api.count('campaign_queue', {campaign_id: current.id, status: 'sent'})
+      ]);
+      if (q.error) throw q.error;
+      chosen = new Set(links.map(l => l.destination_id));
+      queue = q.data;
+      sentCount = sent;
+    } else {
+      chosen = new Set(groups.filter(g => g.active).map(g => g.id));
+    }
+
+    const c = current || {name: '', template_id: null, days: [1, 2, 3, 4, 5, 6, 0], window_start: '08:00:00', window_end: '22:00:00', interval_minutes: 15, active: true};
+    const pending = queue.filter(i => i.status === 'pending' || i.status === 'sending');
+    const failed = queue.filter(i => i.status === 'failed');
+
+    view.innerHTML = `
+      <section class="panel campaign-switch">
+        <div class="field" style="flex:1 1 240px">
+          <label for="camp-pick">Campanha</label>
+          <select class="select" id="camp-pick">
+            ${campaigns.map(x => `<option value="${esc(x.id)}"${current && x.id === current.id ? ' selected' : ''}>${esc(x.name)}${x.active ? '' : ' (pausada)'}</option>`).join('')}
+            <option value="__new"${current ? '' : ' selected'}>+ Nova campanha</option>
+          </select>
+        </div>
+        ${current ? `<span class="tag ${current.active ? 'tag-ok' : 'tag-off'}">${current.active ? '● Rodando' : 'Pausada'}</span>` : ''}
+      </section>
+
+      <div class="two-col">
+        <section class="panel">
+          <h2>${current ? 'Configuração' : 'Nova campanha'}</h2>
+          <p>A cada intervalo, dentro da janela de horário, o próximo produto da fila é publicado em todos os grupos marcados.</p>
+          <form id="camp-form" class="form-grid" novalidate>
+            <div class="field full"><label for="cf-name">Nome</label>
+              <input class="input" id="cf-name" maxlength="80" required placeholder="Ex.: Ofertas do dia" value="${esc(c.name)}"></div>
+            <div class="field full"><label for="cf-tpl">Modelo de mensagem</label>
+              <select class="select" id="cf-tpl">
+                <option value="">Modelo padrão da loja</option>
+                ${templates.map(t => `<option value="${esc(t.id)}"${t.id === c.template_id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
+              </select></div>
+            <fieldset class="field full days">
+              <legend>Dias</legend>
+              <div class="day-chips">${DAY_LABELS.map(([v, l]) => `<label class="chip"><input type="checkbox" name="day" value="${v}"${c.days.includes(Number(v)) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+            </fieldset>
+            <div class="field"><label for="cf-start">Começa às</label>
+              <input class="input" id="cf-start" type="time" value="${esc(String(c.window_start).slice(0, 5))}" required></div>
+            <div class="field"><label for="cf-end">Termina às</label>
+              <input class="input" id="cf-end" type="time" value="${esc(String(c.window_end).slice(0, 5))}" required></div>
+            <div class="field"><label for="cf-int">Intervalo entre ofertas (minutos)</label>
+              <input class="input" id="cf-int" type="number" min="2" max="1440" value="${esc(c.interval_minutes)}" required></div>
+            <div class="field"><label class="switch"><input type="checkbox" id="cf-active"${c.active ? ' checked' : ''}> <span>Campanha ativa</span></label></div>
+
+            <fieldset class="field full">
+              <legend>Grupos que recebem (${groups.length ? `<span id="cf-gcount">${chosen.size}</span> de ${groups.length}` : 'nenhum'})</legend>
+              ${groups.length ? `
+                <input class="input" id="cf-gfilter" type="search" placeholder="Filtrar grupos…" style="margin-bottom:.5rem">
+                <div class="send-groups" id="cf-groups">
+                  ${groups.map(g => `<label data-name="${esc(g.name.toLowerCase())}"><input type="checkbox" name="g" value="${esc(g.id)}"${chosen.has(g.id) ? ' checked' : ''}> ${esc(g.name)}</label>`).join('')}
+                </div>` : '<p class="help">Conecte o WhatsApp em <a href="#/whatsapp" style="color:var(--brand)">WhatsApp e grupos</a> para escolher os grupos.</p>'}
+            </fieldset>
+
+            <div class="form-actions full">
+              <button class="btn" type="submit"><i class="fas fa-floppy-disk" aria-hidden="true"></i> ${current ? 'Salvar' : 'Criar campanha'}</button>
+              ${current ? '<button class="btn btn-danger" type="button" id="cf-del"><i class="fas fa-trash" aria-hidden="true"></i> Excluir</button>' : ''}
+            </div>
+          </form>
+        </section>
+
+        <section class="panel">
+          <h2>Fila (${pending.length} / ${QUEUE_LIMIT})</h2>
+          ${current ? `
+            <p>${sentCount} já enviada${sentCount === 1 ? '' : 's'}${current.last_sent_at ? ` · último envio ${esc(new Date(current.last_sent_at).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}))}` : ''}.
+              <a href="#/buscar" style="color:var(--brand)">Adicionar produtos →</a></p>
+            ${failed.length ? `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${failed.length} envio(s) falharam. ${esc(failed[0].error || '')}
+              <button class="btn btn-outline btn-sm" type="button" id="q-retry" style="margin-left:.4rem">Tentar de novo</button></div></div>` : ''}
+            ${pending.length ? `<ol class="queue-list">${pending.map((i, n) => `
+              <li>
+                <span class="q-pos">${n + 1}</span>
+                ${i.products && i.products.image_url ? `<img src="${esc(i.products.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb"><i class="fas fa-image" aria-hidden="true"></i></span>'}
+                <span class="q-title">${esc(i.products ? i.products.title : 'Produto')}<small>${i.products && i.products.price ? esc(AF.brl(i.products.price)) : ''}${i.status === 'sending' ? ' · enviando…' : ''}</small></span>
+                <button class="icon-btn danger" type="button" data-qdel="${esc(i.id)}" aria-label="Tirar da fila"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+              </li>`).join('')}</ol>`
+              : `<div class="empty"><i class="fas fa-inbox" aria-hidden="true"></i>A fila está vazia.<div class="form-actions" style="justify-content:center"><a class="btn" href="#/buscar">Buscar produtos</a></div></div>`}`
+            : '<div class="empty"><i class="fas fa-bolt" aria-hidden="true"></i>Crie a campanha para começar a montar a fila.</div>'}
+        </section>
+      </div>`;
+
+    $('camp-pick').addEventListener('change', event => renderCampaigns(event.target.value));
+
+    const gfilter = $('cf-gfilter');
+    if (gfilter) {
+      gfilter.addEventListener('input', () => {
+        const q = gfilter.value.trim().toLowerCase();
+        $('cf-groups').querySelectorAll('label').forEach(l => { l.hidden = Boolean(q) && !l.dataset.name.includes(q); });
+      });
+      $('cf-groups').addEventListener('change', () => {
+        $('cf-gcount').textContent = String($('cf-groups').querySelectorAll('input:checked').length);
+      });
+    }
+
+    $('camp-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const name = $('cf-name').value.trim();
+      const days = [...view.querySelectorAll('input[name=day]:checked')].map(i => Number(i.value));
+      const interval = parseInt($('cf-int').value, 10);
+      const groupIds = [...view.querySelectorAll('#cf-groups input[name=g]:checked')].map(i => i.value);
+      if (!name) return toast('Dê um nome para a campanha.', 'error');
+      if (!days.length) return toast('Escolha pelo menos um dia.', 'error');
+      if (!(interval >= 2 && interval <= 1440)) return toast('O intervalo precisa ficar entre 2 e 1440 minutos.', 'error');
+      if (!groupIds.length) return toast('Marque pelo menos um grupo.', 'error');
+
+      const row = {
+        name,
+        template_id: $('cf-tpl').value || null,
+        days,
+        window_start: $('cf-start').value,
+        window_end: $('cf-end').value,
+        interval_minutes: interval,
+        active: $('cf-active').checked
+      };
+      try {
+        const saved = current
+          ? await api.update('campaigns', current.id, row)
+          : await api.insert('campaigns', {...row, store_id: state.storeId});
+        // Grupos: substitui a seleção inteira
+        const {error: delError} = await db.from('campaign_destinations').delete().eq('campaign_id', saved.id);
+        if (delError) throw delError;
+        const {error: insError} = await db.from('campaign_destinations')
+          .insert(groupIds.map(id => ({campaign_id: saved.id, destination_id: id, user_id: state.user.id})));
+        if (insError) throw insError;
+        toast(current ? 'Campanha salva!' : 'Campanha criada! Agora adicione produtos à fila.');
+        renderCampaigns(saved.id);
+      } catch (error) {
+        toast('Erro ao salvar: ' + (error.message || ''), 'error');
+      }
+    });
+
+    const del = $('cf-del');
+    if (del) {
+      del.addEventListener('click', async () => {
+        if (!confirm(`Excluir a campanha "${current.name}"? A fila dela também será apagada.`)) return;
+        await api.remove('campaigns', current.id);
+        try {
+          sessionStorage.removeItem('ofertiva_campaign');
+        } catch {
+          // ignora
+        }
+        toast('Campanha excluída.');
+        renderCampaigns();
+      });
+    }
+
+    const retry = $('q-retry');
+    if (retry) {
+      retry.addEventListener('click', async () => {
+        const {error} = await db.from('campaign_queue').update({status: 'pending', error: null})
+          .eq('campaign_id', current.id).eq('status', 'failed');
+        if (error) return toast(error.message, 'error');
+        toast('Itens com falha voltaram para a fila.');
+        renderCampaigns(current.id);
+      });
+    }
+
+    const list = view.querySelector('.queue-list');
+    if (list) {
+      list.addEventListener('click', async event => {
+        const b = event.target.closest('[data-qdel]');
+        if (!b) return;
+        await api.remove('campaign_queue', b.dataset.qdel);
+        b.closest('li').remove();
+        toast('Removido da fila.');
+      });
+    }
   }
 
   // ───────────────────────── Cupons ─────────────────────────

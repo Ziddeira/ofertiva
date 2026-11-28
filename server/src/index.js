@@ -7,6 +7,7 @@ import {
 } from './whatsapp.js';
 import {credentialStatus, deleteCredential, loadCredential, saveCredential} from './vault.js';
 import * as shopee from './shopee.js';
+import {startScheduler} from './scheduler.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -225,9 +226,10 @@ server.listen(PORT, () => {
   console.log(`Ofertiva server ouvindo na porta ${PORT}. Origens permitidas: ${ALLOWED.join(', ') || '(nenhuma)'}`);
   // RESTORE_SESSIONS=false: útil para rodar uma cópia local sem disputar o WhatsApp com a de produção
   if (process.env.RESTORE_SESSIONS === 'false') {
-    console.log('Restauração de sessões desativada (RESTORE_SESSIONS=false).');
+    console.log('Restauração de sessões e agendador desativados (RESTORE_SESSIONS=false).');
     return;
   }
+  startScheduler();
   restoreSessions()
     .then(n => console.log(`Sessões de WhatsApp restauradas: ${n}`))
     .catch(err => console.error('[restaurar]', err.message));

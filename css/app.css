@@ -1160,6 +1160,175 @@ input[type="checkbox"] {
   padding: .4rem .7rem .8rem;
 }
 
+/* Fila na busca */
+.queue-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: .9rem;
+  padding: .9rem 1.1rem;
+}
+
+.queue-target {
+  flex: 1 1 260px;
+}
+
+.queue-target label i {
+  color: var(--brand);
+}
+
+.queue-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .7rem;
+}
+
+.stat-chip {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .25rem;
+  padding: .45rem .8rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  font-size: .85rem;
+  color: var(--text-secondary);
+}
+
+.stat-chip strong {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  color: var(--brand);
+}
+
+.stat-chip small {
+  margin-left: .2rem;
+}
+
+.pcard-queued {
+  position: absolute;
+  top: 3.2rem;
+  left: .6rem;
+  z-index: 2;
+  padding: .2rem .5rem;
+  border-radius: 8px;
+  background: var(--brand);
+  color: var(--brand-ink);
+  font-size: .72rem;
+  font-weight: 800;
+}
+
+/* Campanhas */
+.campaign-switch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+fieldset.field {
+  border: 0;
+  min-width: 0;
+}
+
+fieldset.field legend {
+  margin-bottom: .45rem;
+  font-size: .88rem;
+  font-weight: 600;
+}
+
+.day-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .4rem;
+}
+
+.chip input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.chip span {
+  display: inline-block;
+  padding: .4rem .8rem;
+  border: 1px solid var(--border-hover);
+  border-radius: 999px;
+  font-size: .85rem;
+  cursor: pointer;
+  transition: background .2s, border-color .2s, color .2s;
+}
+
+.chip input:checked + span {
+  border-color: var(--brand);
+  background: rgba(255, 199, 39, .12);
+  color: var(--brand);
+}
+
+.chip input:focus-visible + span {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.switch {
+  display: flex;
+  align-items: center;
+  gap: .55rem;
+  margin-top: 1.7rem;
+  font-size: .92rem;
+  cursor: pointer;
+}
+
+.queue-list {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  max-height: 620px;
+  overflow-y: auto;
+}
+
+.queue-list li {
+  display: grid;
+  grid-template-columns: 26px 44px 1fr auto;
+  align-items: center;
+  gap: .7rem;
+  padding: .5rem;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+}
+
+.queue-list img,
+.queue-list .thumb {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 8px;
+  object-fit: contain;
+  background: #fff;
+  color: #999;
+}
+
+.q-pos {
+  font-family: var(--font-display);
+  font-size: .85rem;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+.q-title {
+  overflow: hidden;
+  font-size: .85rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.q-title small {
+  display: block;
+  color: var(--brand);
+}
+
 /* Cupons */
 .coupon-code {
   padding: .1rem .45rem;

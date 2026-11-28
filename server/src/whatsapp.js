@@ -160,7 +160,7 @@ export async function syncGroups(instanceId) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Envia texto (com imagem opcional) para destinos do usuário, com pausa entre grupos
-export async function sendToDestinations(userId, {destinationIds, text, imageUrl, productId}) {
+export async function sendToDestinations(userId, {destinationIds, text, imageUrl, productId, campaignId}) {
   const destinations = must(await db.from('destinations')
     .select('id, name, external_id, channel, instance_id, user_id')
     .in('id', destinationIds).eq('user_id', userId).eq('channel', 'whatsapp'));
@@ -194,6 +194,7 @@ export async function sendToDestinations(userId, {destinationIds, text, imageUrl
     results.push({destination_id: dest.id, name: dest.name, status, error});
     must(await db.from('queue_items').insert({
       user_id: userId,
+      campaign_id: campaignId || null,
       product_id: productId || null,
       destination_id: dest.id,
       status,
