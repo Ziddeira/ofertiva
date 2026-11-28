@@ -396,3 +396,32 @@ input[type="text"] {
 a {
   color: var(--brand);
 }
+
+/* Logos das lojas */
+.site-logo {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.badge.mk {
+  display: inline-flex;
+  align-items: center;
+  gap: .3rem;
+}
+
+.badge-logo {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.site-logo.on-white,
+.badge-logo.on-white {
+  padding: 1px;
+  background: #fff;
+  object-fit: contain;
+}

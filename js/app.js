@@ -20,6 +20,20 @@
     '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
   }[c]));
 
+  // ───────────────────────── Logos das lojas ─────────────────────────
+  const BRANDS = '../assets/brands/';
+  const MK_LOGO = {
+    amazon: 'amazon-mark.svg',
+    magalu: 'magalu-mark.webp',
+    shopee: 'shopee-mark.svg',
+    mercadolivre: 'mercadolivre-mark.svg'
+  };
+  function mkIcon(key, cls = 'mk-ico') {
+    const file = MK_LOGO[key];
+    if (!file) return '';
+    return `<img class="${cls}${key === 'amazon' ? ' on-white' : ''}" src="${BRANDS}${file}" alt="" aria-hidden="true">`;
+  }
+
   // Formatação do WhatsApp (*negrito*, _itálico_, ~riscado~) sobre texto já escapado
   const waFormat = text => esc(text)
     .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
@@ -555,7 +569,7 @@
           ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb"><i class="fas fa-image" aria-hidden="true"></i></span>'}
           <div style="min-width:0">
             <h3>${esc(p.title || 'Sem título')}</h3>
-            <p><span class="tag tag-off">${esc(AF.MARKETPLACES[p.marketplace].label)}</span>
+            <p><span class="tag tag-off tag-mk">${mkIcon(p.marketplace)}${esc(AF.MARKETPLACES[p.marketplace].label)}</span>
               ${p.price ? ' ' + esc(AF.brl(p.price)) : ''}${p.old_price ? ` <s>${esc(AF.brl(p.old_price))}</s>` : ''}</p>
           </div>
           <div class="actions">
@@ -734,7 +748,7 @@
           // m.steps / m.help / m.links são textos fixos definidos em js/affiliate.js
           return `
           <div class="mkt-row">
-            <span class="mkt-badge" style="background:${m.color}">${esc(m.label.charAt(0))}</span>
+            ${mkIcon(key, 'mkt-badge')}
             <div>
               <strong>${esc(m.label)}</strong> <span class="program">${esc(m.program)}</span>
               ${m.server ? `
@@ -954,7 +968,7 @@
     // Desconectado
     view.innerHTML = `
       <section class="panel wa-connect">
-        <i class="fab fa-whatsapp wa-big" aria-hidden="true"></i>
+        <img class="wa-big" src="${BRANDS}whatsapp.webp" alt="" width="64" height="64">
         <h2>Conecte o WhatsApp da sua operação</h2>
         <p>A Ofertiva se conecta como um "aparelho conectado" (igual ao WhatsApp Web) e passa a enxergar seus grupos para publicar as ofertas.</p>
         <div class="notice" style="text-align:left"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
@@ -1161,7 +1175,7 @@
         </div>
         <div class="tabs" role="tablist" aria-label="Marketplace">
           ${SEARCH_TABS.map(t => `<button type="button" role="tab" class="tab" data-tab="${t.key}"
-            aria-selected="${t.key === searchState.tab}"><span class="tab-dot" style="background:${AF.MARKETPLACES[t.key].color}"></span>${esc(t.label)}</button>`).join('')}
+            aria-selected="${t.key === searchState.tab}">${mkIcon(t.key, 'tab-dot')}${esc(t.label)}</button>`).join('')}
         </div>
       </section>
       <div id="search-body"></div>`;
@@ -1917,7 +1931,7 @@
     const instance = instances[0] || null;
 
     if (!instance || !groups.length) {
-      view.innerHTML = `<div class="soon"><i class="fab fa-whatsapp" aria-hidden="true"></i><h2>Conecte o WhatsApp primeiro</h2>
+      view.innerHTML = `<div class="soon"><img class="soon-logo" src="${BRANDS}whatsapp.webp" alt="" width="48" height="48"><h2>Conecte o WhatsApp primeiro</h2>
         <p>O espelhamento usa o seu número conectado: ele precisa estar no grupo de origem e nos grupos de destino.</p>
         <div class="form-actions" style="justify-content:center"><a class="btn" href="#/whatsapp">Ir para WhatsApp e grupos</a></div></div>`;
       return;
@@ -1966,7 +1980,7 @@
             <fieldset class="field full">
               <legend>Lojas aceitas</legend>
               <div class="day-chips">${[['amazon', 'Amazon'], ['magalu', 'Magalu'], ['shopee', 'Shopee']].map(([v, l]) =>
-                `<label class="chip"><input type="checkbox" name="mk" value="${v}"${m.marketplaces.includes(v) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+                `<label class="chip"><input type="checkbox" name="mk" value="${v}"${m.marketplaces.includes(v) ? ' checked' : ''}><span>${mkIcon(v)}${l}</span></label>`).join('')}</div>
             </fieldset>
             <fieldset class="field full">
               <legend>Grupos de destino (<span id="mr-gcount">${chosen.size}</span> de ${groups.length})</legend>
@@ -2225,7 +2239,7 @@
           return `
           <article class="item no-thumb${expired || !c.active ? ' is-muted' : ''}">
             <div style="min-width:0">
-              <h3><span class="tag tag-off">${esc(AF.MARKETPLACES[c.marketplace].label)}</span> <code class="coupon-code">${esc(c.code)}</code>
+              <h3><span class="tag tag-off tag-mk">${mkIcon(c.marketplace)}${esc(AF.MARKETPLACES[c.marketplace].label)}</span> <code class="coupon-code">${esc(c.code)}</code>
                 ${expired ? '<span class="tag tag-soon">Vencido</span>' : ''}</h3>
               <p>${esc([c.discount, c.title].filter(Boolean).join(' · ') || 'Sem descrição')}
                 ${c.expires_at ? ` · até ${esc(new Date(c.expires_at + 'T12:00:00').toLocaleDateString('pt-BR'))}` : ''}</p>

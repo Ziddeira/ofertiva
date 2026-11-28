@@ -418,9 +418,8 @@
   width: 44px;
   height: 44px;
   border-radius: 12px;
-  font-family: var(--font-display);
-  font-weight: 700;
-  color: #111;
+  object-fit: cover;
+  flex-shrink: 0;
 }
 
 .mkt-row form {
@@ -697,6 +696,11 @@
   text-align: center;
 }
 
+.soon-logo {
+  display: block;
+  margin: 0 auto .8rem;
+}
+
 .soon > i {
   margin-bottom: .8rem;
   font-size: 2rem;
@@ -758,9 +762,8 @@
 }
 
 .wa-big {
-  margin-bottom: .6rem;
-  font-size: 3rem;
-  color: #25d366;
+  display: block;
+  margin: 0 auto .6rem;
 }
 
 .wa-steps {
@@ -990,9 +993,10 @@ input[type="checkbox"] {
 }
 
 .tab-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  object-fit: cover;
 }
 
 .search-form {
@@ -1479,4 +1483,39 @@ fieldset.field legend {
     grid-column: 2;
     justify-self: start;
   }
+}
+
+/* ── Logos das lojas ── */
+.mk-ico {
+  width: 18px;
+  height: 18px;
+  border-radius: 5px;
+  object-fit: cover;
+  vertical-align: -4px;
+  flex-shrink: 0;
+}
+
+.tag-mk {
+  display: inline-flex;
+  align-items: center;
+  gap: .35rem;
+}
+
+.chip span:has(> .mk-ico) {
+  display: inline-flex;
+  align-items: center;
+  gap: .4rem;
+  white-space: nowrap;
+}
+
+.mk-ico.on-white,
+.mkt-badge.on-white,
+.tab-dot.on-white {
+  padding: 2px;
+  background: #fff;
+  object-fit: contain;
+}
+
+.mkt-badge.on-white {
+  padding: 6px;
 }

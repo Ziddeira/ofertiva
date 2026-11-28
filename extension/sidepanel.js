@@ -7,6 +7,8 @@ const $ = id => document.getElementById(id);
 const main = $('main');
 const LABELS = {amazon: 'Amazon', magalu: 'Magalu', shopee: 'Shopee', mercadolivre: 'Mercado Livre'};
 const COLORS = {amazon: '#ff9900', magalu: '#0086ff', shopee: '#ee4d2d', mercadolivre: '#ffe600'};
+const LOGOS = {amazon: 'amazon-mark.svg', magalu: 'magalu-mark.webp', shopee: 'shopee-mark.svg', mercadolivre: 'mercadolivre-mark.svg'};
+const logo = (mk, cls) => LOGOS[mk] ? `<img class="${cls}${mk === 'amazon' ? ' on-white' : ''}" src="brands/${LOGOS[mk]}" alt="">` : '';
 const SITE_TESTS = {
   amazon: /(^|\.)amazon\.com\.br$/,
   magalu: /(^|\.)(magazineluiza|magazinevoce)\.com\.br$/,
@@ -96,7 +98,7 @@ function siteSection() {
   return `
     <div class="section">
       <div class="site-row">
-        <span class="dot" style="background:${COLORS[mk]}"></span>
+        ${logo(mk, 'site-logo')}
         <strong>${esc(LABELS[mk])}</strong>
         <button class="btn small" type="button" data-act="capture-all">+ Capturar todos da página</button>
       </div>
@@ -138,7 +140,7 @@ function itemCard(item) {
           <span class="t" title="${esc(item.title)}">${esc(item.title)}</span>
           <div class="p">${item.old_price ? `<s>${esc(brl(item.old_price))}</s>` : ''}${esc(brl(item.price))}</div>
           <div class="badges">
-            <span class="badge" style="color:${COLORS[item.marketplace]}">${esc(LABELS[item.marketplace])}</span>
+            <span class="badge mk" style="color:${COLORS[item.marketplace]}">${logo(item.marketplace, 'badge-logo')}${esc(LABELS[item.marketplace])}</span>
             ${off ? `<span class="badge off">-${off}%</span>` : ''}
           </div>
         </div>
