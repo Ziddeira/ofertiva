@@ -12,6 +12,8 @@
       })
     : null;
 
-  // URL absoluta do painel, usada nos redirecionamentos de login
-  window.OFERTIVA_APP_URL = new URL('app/', document.baseURI.replace(/app\/?[^/]*$/, '')).href;
+  // URL absoluta do painel (pasta /app/), usada nos redirecionamentos de login.
+  // Trabalha só com o caminho da página, nunca com o domínio (ex.: "vercel.app").
+  const inApp = /\/app\/[^/]*$/.test(window.location.pathname);
+  window.OFERTIVA_APP_URL = new URL(inApp ? './' : 'app/', window.location.href).href;
 })();
