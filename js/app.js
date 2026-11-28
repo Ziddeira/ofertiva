@@ -304,7 +304,7 @@
     campanhas: {title: 'Campanhas', render: renderCampaigns},
     whatsapp: {title: 'WhatsApp e grupos', render: renderWhatsApp},
     'bot-nicho': {title: 'Bot por nicho', render: renderBots},
-    espelhamento: {title: 'Espelhamento de grupos', render: () => renderSoon('espelhamento')},
+    espelhamento: {title: 'Espelhamento de grupos', render: renderMirrors},
     lojas: {title: 'Contas de afiliado', render: renderAccounts},
     extensao: {title: 'Extensão do Chrome', render: renderExtension},
     relatorios: {title: 'Relatórios', render: () => renderSoon('relatorios')}
@@ -1899,6 +1899,154 @@
         await api.remove('niche_bots', current.id);
         toast('Bot excluído.');
         renderBots('__new');
+      });
+    }
+  }
+
+  // ───────────────────────── Espelhamento de grupos ─────────────────────────
+  async function renderMirrors(selectedId) {
+    if (api.demo) {
+      view.innerHTML = `${demoNotice()}<div class="notice"><i class="fas fa-plug" aria-hidden="true"></i><div>O espelhamento precisa do Supabase configurado.</div></div>`;
+      return;
+    }
+    const [mirrors, groups, instances] = await Promise.all([
+      api.list('mirrors', {store_id: state.storeId}, 'created_at', true),
+      api.list('destinations', {store_id: state.storeId, channel: 'whatsapp'}, 'name', true),
+      api.list('whatsapp_instances', {store_id: state.storeId})
+    ]);
+    const instance = instances[0] || null;
+
+    if (!instance || !groups.length) {
+      view.innerHTML = `<div class="soon"><i class="fab fa-whatsapp" aria-hidden="true"></i><h2>Conecte o WhatsApp primeiro</h2>
+        <p>O espelhamento usa o seu número conectado: ele precisa estar no grupo de origem e nos grupos de destino.</p>
+        <div class="form-actions" style="justify-content:center"><a class="btn" href="#/whatsapp">Ir para WhatsApp e grupos</a></div></div>`;
+      return;
+    }
+
+    const current = selectedId === '__new' ? null : mirrors.find(m => m.id === selectedId) || mirrors[0] || null;
+    const m = current || {name: '', source_jid: '', marketplaces: ['amazon', 'magalu', 'shopee'], destination_ids: groups.filter(g => g.active).map(g => g.id), active: true};
+    const chosen = new Set(m.destination_ids || []);
+    let logRows = [];
+    if (current) {
+      const {data, error} = await db.from('mirror_log').select('status, reason, preview, created_at')
+        .eq('mirror_id', current.id).order('created_at', {ascending: false}).limit(30);
+      if (error) throw error;
+      logRows = data;
+    }
+    const STATUS = {forwarded: ['tag-ok', 'Repassada'], skipped: ['tag-off', 'Ignorada'], failed: ['tag-soon', 'Falhou']};
+
+    view.innerHTML = `
+      <p class="view-intro">Escolha um grupo de ofertas de <strong>origem</strong> (o seu número precisa estar nele). Cada oferta postada lá é repassada para os seus grupos
+        com os links da Amazon, Magalu e Shopee <strong>trocados pelos seus links de afiliado</strong>. Ofertas com links que não dá para converter
+        (ex.: Mercado Livre) não são repassadas, e convites de grupo são removidos.</p>
+
+      <section class="panel campaign-switch">
+        <div class="field" style="flex:1 1 240px">
+          <label for="mr-pick">Espelhamento</label>
+          <select class="select" id="mr-pick">
+            ${mirrors.map(x => `<option value="${esc(x.id)}"${current && x.id === current.id ? ' selected' : ''}>${esc(x.name)}${x.active ? '' : ' (pausado)'}</option>`).join('')}
+            <option value="__new"${current ? '' : ' selected'}>+ Novo espelhamento</option>
+          </select>
+        </div>
+        ${current ? `<span class="tag ${current.active ? 'tag-ok' : 'tag-off'}">${current.active ? '● Ativo' : 'Pausado'}</span>
+          <span class="stat-chip"><strong>${esc(current.forwarded_count)}</strong><small>repassadas</small></span>` : ''}
+      </section>
+
+      <div class="two-col">
+        <section class="panel">
+          <h2>${current ? 'Configuração' : 'Novo espelhamento'}</h2>
+          <form id="mr-form" class="form-grid" novalidate>
+            <div class="field full"><label for="mr-name">Nome</label>
+              <input class="input" id="mr-name" maxlength="80" required placeholder="Ex.: Ofertas do grupo X" value="${esc(m.name)}"></div>
+            <div class="field full"><label for="mr-src">Grupo de origem (de onde vêm as ofertas)</label>
+              <select class="select" id="mr-src">
+                <option value="">Escolha o grupo…</option>
+                ${groups.map(g => `<option value="${esc(g.external_id)}" data-name="${esc(g.name)}"${g.external_id === m.source_jid ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}
+              </select></div>
+            <fieldset class="field full">
+              <legend>Lojas aceitas</legend>
+              <div class="day-chips">${[['amazon', 'Amazon'], ['magalu', 'Magalu'], ['shopee', 'Shopee']].map(([v, l]) =>
+                `<label class="chip"><input type="checkbox" name="mk" value="${v}"${m.marketplaces.includes(v) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
+            </fieldset>
+            <fieldset class="field full">
+              <legend>Grupos de destino (<span id="mr-gcount">${chosen.size}</span> de ${groups.length})</legend>
+              <input class="input" id="mr-gfilter" type="search" placeholder="Filtrar grupos…" style="margin-bottom:.5rem">
+              <div class="send-groups" id="mr-groups">
+                ${groups.map(g => `<label data-name="${esc(g.name.toLowerCase())}"><input type="checkbox" name="g" value="${esc(g.id)}" data-jid="${esc(g.external_id)}"${chosen.has(g.id) ? ' checked' : ''}> ${esc(g.name)}</label>`).join('')}
+              </div>
+            </fieldset>
+            <div class="field full"><label class="switch" style="margin-top:0"><input type="checkbox" id="mr-active"${m.active ? ' checked' : ''}> <span>Espelhamento ativo</span></label></div>
+            <div class="form-actions full">
+              <button class="btn" type="submit"><i class="fas fa-floppy-disk" aria-hidden="true"></i> ${current ? 'Salvar' : 'Criar espelhamento'}</button>
+              ${current ? '<button class="btn btn-danger" type="button" id="mr-del"><i class="fas fa-trash" aria-hidden="true"></i> Excluir</button>' : ''}
+            </div>
+          </form>
+        </section>
+
+        <section class="panel">
+          <h2>Últimas mensagens</h2>
+          ${current ? (logRows.length ? `<ol class="queue-list">${logRows.map(r => `
+            <li style="grid-template-columns:auto 1fr">
+              <span class="tag ${STATUS[r.status][0]}">${STATUS[r.status][1]}</span>
+              <span class="q-title" title="${esc(r.preview || '')}">${esc((r.preview || '').split('\n')[0] || '(sem texto)')}
+                <small>${esc(new Date(r.created_at).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}))}${r.reason ? ' · ' + esc(r.reason) : ''}</small></span>
+            </li>`).join('')}</ol>`
+            : '<div class="empty"><i class="fas fa-satellite-dish" aria-hidden="true"></i>Aguardando ofertas no grupo de origem. As novas mensagens aparecem aqui.</div>')
+            : '<div class="empty"><i class="fas fa-clone" aria-hidden="true"></i>Crie o espelhamento para começar.</div>'}
+          ${current ? '<div class="form-actions"><button class="btn btn-outline btn-sm" type="button" id="mr-refresh"><i class="fas fa-rotate" aria-hidden="true"></i> Atualizar</button></div>' : ''}
+        </section>
+      </div>`;
+
+    $('mr-pick').addEventListener('change', e => renderMirrors(e.target.value));
+    const refresh = $('mr-refresh');
+    if (refresh) refresh.addEventListener('click', () => renderMirrors(current.id));
+
+    $('mr-gfilter').addEventListener('input', e => {
+      const q = e.target.value.trim().toLowerCase();
+      $('mr-groups').querySelectorAll('label').forEach(l => { l.hidden = Boolean(q) && !l.dataset.name.includes(q); });
+    });
+    $('mr-groups').addEventListener('change', () => {
+      $('mr-gcount').textContent = String($('mr-groups').querySelectorAll('input:checked').length);
+    });
+
+    $('mr-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const src = $('mr-src');
+      const sourceJid = src.value;
+      const marketplaces = [...view.querySelectorAll('input[name=mk]:checked')].map(i => i.value);
+      const destinationIds = [...view.querySelectorAll('#mr-groups input:checked')]
+        .filter(i => i.dataset.jid !== sourceJid).map(i => i.value);
+      const name = $('mr-name').value.trim();
+      if (!name) return toast('Dê um nome ao espelhamento.', 'error');
+      if (!sourceJid) return toast('Escolha o grupo de origem.', 'error');
+      if (!marketplaces.length) return toast('Marque pelo menos uma loja.', 'error');
+      if (!destinationIds.length) return toast('Marque pelo menos um grupo de destino (diferente da origem).', 'error');
+      const row = {
+        name,
+        instance_id: instance.id,
+        source_jid: sourceJid,
+        source_name: src.selectedOptions[0].dataset.name || null,
+        marketplaces,
+        destination_ids: destinationIds,
+        active: $('mr-active').checked
+      };
+      try {
+        const saved = current ? await api.update('mirrors', current.id, row)
+          : await api.insert('mirrors', {...row, store_id: state.storeId});
+        toast(current ? 'Espelhamento salvo! Vale em até 1 minuto.' : 'Espelhamento criado! Começa em até 1 minuto.');
+        renderMirrors(saved.id);
+      } catch (error) {
+        toast('Erro ao salvar: ' + (error.message || ''), 'error');
+      }
+    });
+
+    const del = $('mr-del');
+    if (del) {
+      del.addEventListener('click', async () => {
+        if (!confirm(`Excluir o espelhamento "${current.name}"?`)) return;
+        await api.remove('mirrors', current.id);
+        toast('Espelhamento excluído.');
+        renderMirrors('__new');
       });
     }
   }

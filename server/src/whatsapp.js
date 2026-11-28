@@ -4,6 +4,7 @@ import pino from 'pino';
 import {db, must} from './db.js';
 import {hasSavedSession, useSupabaseAuthState} from './auth-state.js';
 import {fetchImage} from './safe-fetch.js';
+import {onIncoming} from './mirror.js';
 
 const logger = pino({level: process.env.BAILEYS_LOG_LEVEL || 'silent'});
 const MAX_QR_ROUNDS = 6; // ~2 minutos esperando a leitura do QR
@@ -55,6 +56,14 @@ export async function startSession(instance, attempt = 0) {
   await setInstance(instance.id, {status: 'connecting'});
 
   sock.ev.on('creds.update', saveCreds);
+
+  // Espelhamento: mensagens novas dos grupos de origem
+  sock.ev.on('messages.upsert', ({messages, type}) => {
+    if (type !== 'notify') return;
+    for (const msg of messages) {
+      onIncoming(instance.id, sock, msg, sendToDestinations).catch(err => console.error('[espelho]', err.message));
+    }
+  });
 
   sock.ev.on('connection.update', async update => {
     const {connection, lastDisconnect, qr} = update;
@@ -160,14 +169,14 @@ export async function syncGroups(instanceId) {
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Envia texto (com imagem opcional) para destinos do usuário, com pausa entre grupos
-export async function sendToDestinations(userId, {destinationIds, text, imageUrl, productId, campaignId}) {
+export async function sendToDestinations(userId, {destinationIds, text, imageUrl, imageBuffer, productId, campaignId}) {
   const destinations = must(await db.from('destinations')
     .select('id, name, external_id, channel, instance_id, user_id')
     .in('id', destinationIds).eq('user_id', userId).eq('channel', 'whatsapp'));
 
-  let image = null;
+  let image = imageBuffer || null;
   let imageError = null;
-  if (imageUrl) {
+  if (!image && imageUrl) {
     try {
       image = await fetchImage(imageUrl);
     } catch (err) {

@@ -4,7 +4,7 @@ import net from 'node:net';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 
-function isPrivate(ip) {
+export function isPrivate(ip) {
   if (net.isIPv4(ip)) {
     const [a, b] = ip.split('.').map(Number);
     return a === 10 || a === 127 || a === 0 || (a === 169 && b === 254) ||
