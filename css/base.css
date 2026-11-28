@@ -54,6 +54,10 @@ input {
   outline-offset: 3px;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .container {
   width: min(var(--container), calc(100% - 2rem));
   margin-inline: auto;

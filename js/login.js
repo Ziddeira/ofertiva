@@ -1,15 +1,10 @@
-// Tela de acesso: alterna entrar/cadastrar (?cadastrar=true), link mágico ou senha, validação e envio.
+// Tela de acesso: entrar/cadastrar (?cadastrar=true), link mágico, senha ou Google — via Supabase Auth.
+// Sem js/config.js preenchido, o envio é apenas simulado.
 (function () {
   'use strict';
 
-  // Configure aqui quando tiver um backend. Com null, o envio é simulado no navegador.
-  const AUTH_ENDPOINTS = {
-    magicLink: null,       // ex.: 'https://api.seudominio.com/auth/magic-link'  (POST {email})
-    login: null,           // ex.: 'https://api.seudominio.com/auth/login'       (POST {email, password})
-    signup: null,          // ex.: 'https://api.seudominio.com/auth/signup'      (POST {email, password, plan})
-    google: null           // ex.: 'https://api.seudominio.com/auth/google'      (redirecionamento OAuth)
-  };
-
+  const db = window.ofertivaDb;
+  const APP_URL = window.OFERTIVA_APP_URL;
   const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
   const params = new URLSearchParams(window.location.search);
 
@@ -45,6 +40,28 @@
   };
 
   const touched = {email: false, password: false};
+
+  // Já logado? Vai direto para o painel.
+  if (db) {
+    db.auth.getSession().then(({data}) => {
+      if (data.session) {
+        window.location.replace(APP_URL);
+      }
+    });
+  }
+
+  // ── Mensagens de erro do Supabase em português ──
+  function translateError(error) {
+    const msg = (error && error.message ? error.message : String(error || '')).toLowerCase();
+    if (msg.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
+    if (msg.includes('email not confirmed')) return 'Confirme seu e-mail pelo link que enviamos antes de entrar.';
+    if (msg.includes('already registered')) return 'Este e-mail já tem conta. Use "Entrar".';
+    if (msg.includes('rate limit') || msg.includes('too many')) return 'Muitas tentativas. Aguarde alguns minutos e tente de novo.';
+    if (msg.includes('password should be')) return 'A senha é fraca demais. Use pelo menos 8 caracteres.';
+    if (msg.includes('provider is not enabled')) return 'Login com Google ainda não está ativado no Supabase.';
+    if (msg.includes('failed to fetch') || msg.includes('network')) return 'Sem conexão com o servidor. Verifique sua internet.';
+    return 'Não foi possível concluir. Tente novamente.';
+  }
 
   // ── Validação ──
   function validate() {
@@ -145,28 +162,10 @@
     refresh();
   }
 
-  // ── Envio ──
-  async function post(url, body) {
-    const response = await fetch(url, {
-      method: 'POST',
-      headers: {'Content-Type': 'application/json'},
-      credentials: 'include',
-      body: JSON.stringify(body)
-    });
-    if (!response.ok) {
-      let detail = '';
-      try {
-        detail = (await response.json()).message || '';
-      } catch {
-        // resposta sem JSON
-      }
-      throw new Error(detail || `Erro ${response.status}`);
-    }
-    return response.json().catch(() => ({}));
-  }
-
   const simulate = () => new Promise(resolve => setTimeout(resolve, 900));
+  const metadata = () => (state.plan ? {plan: state.plan} : {});
 
+  // ── Envio ──
   async function submit(event) {
     event.preventDefault();
     touched.email = touched.password = true;
@@ -183,21 +182,39 @@
     setLoading(true);
 
     try {
+      if (!db) {
+        await simulate();
+        showMessage('Modo demonstração: configure o Supabase em js/config.js para criar contas de verdade.', 'success');
+        return;
+      }
+
       if (state.mode === 'link') {
-        const url = AUTH_ENDPOINTS.magicLink;
-        url ? await post(url, {email, signup: state.signup, plan: state.plan}) : await simulate();
-        showMessage(`Enviamos um link de acesso para ${email}. Confira sua caixa de entrada.`, 'success');
+        const {error} = await db.auth.signInWithOtp({
+          email,
+          options: {emailRedirectTo: APP_URL, shouldCreateUser: true, data: metadata()}
+        });
+        if (error) throw error;
+        showMessage(`Enviamos um link de acesso para ${email}. Confira sua caixa de entrada (e o spam).`, 'success');
       } else if (state.signup) {
-        const url = AUTH_ENDPOINTS.signup;
-        url ? await post(url, {email, password, plan: state.plan}) : await simulate();
-        showMessage('Conta criada! Seu teste de 3 dias já começou.', 'success');
+        const {data, error} = await db.auth.signUp({
+          email,
+          password,
+          options: {emailRedirectTo: APP_URL, data: metadata()}
+        });
+        if (error) throw error;
+        if (data.session) {
+          window.location.assign(APP_URL);
+        } else {
+          showMessage(`Conta criada! Confirme pelo link que enviamos para ${email}.`, 'success');
+        }
       } else {
-        const url = AUTH_ENDPOINTS.login;
-        url ? await post(url, {email, password}) : await simulate();
-        showMessage('Login realizado. Redirecionando…', 'success');
+        const {error} = await db.auth.signInWithPassword({email, password});
+        if (error) throw error;
+        showMessage('Login realizado. Abrindo o painel…', 'success');
+        window.location.assign(APP_URL);
       }
     } catch (error) {
-      showMessage(error.message || 'Não foi possível concluir. Tente novamente.', 'error');
+      showMessage(translateError(error), 'error');
     } finally {
       setLoading(false);
     }
@@ -232,7 +249,7 @@
     state.mode = 'link';
     render();
     el.email.focus();
-    showMessage('Sem problema: receba um link de acesso por e-mail e defina uma nova senha depois.', 'success');
+    showMessage('Sem problema: receba um link de acesso por e-mail e entre sem senha.', 'success');
   });
 
   // Alterna entrar/cadastrar sem recarregar a página
@@ -247,11 +264,17 @@
     render();
   });
 
-  el.google.addEventListener('click', () => {
-    if (AUTH_ENDPOINTS.google) {
-      window.location.href = AUTH_ENDPOINTS.google;
-    } else {
-      showMessage('Login com Google ainda não configurado (defina AUTH_ENDPOINTS.google em js/login.js).', 'error');
+  el.google.addEventListener('click', async () => {
+    if (!db) {
+      showMessage('Modo demonstração: configure o Supabase em js/config.js para entrar com Google.', 'error');
+      return;
+    }
+    const {error} = await db.auth.signInWithOAuth({
+      provider: 'google',
+      options: {redirectTo: APP_URL, queryParams: {prompt: 'select_account'}}
+    });
+    if (error) {
+      showMessage(translateError(error), 'error');
     }
   });
 
