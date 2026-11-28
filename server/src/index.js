@@ -10,6 +10,7 @@ import * as shopee from './shopee.js';
 import {startScheduler} from './scheduler.js';
 import * as ext from './extension.js';
 import {runBot} from './bots.js';
+import * as coupons from './coupons.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -130,6 +131,50 @@ const routes = [
       throw asHttp(err);
     }
   }],
+
+  // ── Cupons captados nas lojas ──
+  ['GET', /^\/coupons\/pending$/, async ({user, query}) => {
+    const storeId = await ownedStore(user, query.get('store_id'));
+    return {items: await coupons.pending(storeId), sources: coupons.captureStatus()};
+  }],
+
+  ['POST', /^\/coupons\/review$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    try {
+      return await coupons.review({userId: user.id, storeId}, {
+        catalogIds: body.catalog_ids, couponIds: body.coupon_ids, action: body.action, campaignId: body.campaign_id || null
+      });
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
+  // Lista pública (sem login) dos cupons captados de um site: base da versão para consumidor
+  ['GET', /^\/public\/coupons$/, async ({query}) => {
+    try {
+      return await coupons.forSite(String(query.get('site') || ''), null);
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }, {public: true}],
+
+  ['GET', /^\/ext\/coupons$/, async ({user, query}) => {
+    try {
+      return await coupons.forSite(String(query.get('site') || ''), user);
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }, {ext: true}],
+
+  ['POST', /^\/ext\/coupons\/review$/, async ({user, body}) => {
+    try {
+      return await coupons.review(user, {
+        catalogIds: body.catalog_ids, couponIds: body.coupon_ids, action: body.action, campaignId: body.campaign_id || null
+      });
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }, {ext: true}],
 
   // ── Extensão do Chrome ──
   ['POST', /^\/extension\/token$/, async ({user, body}) => {

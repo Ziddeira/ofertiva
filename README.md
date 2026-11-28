@@ -11,6 +11,7 @@ Plataforma de automação de ofertas para afiliados: gera links de afiliado (Sho
 | Painel (`app/`) | Início, conversor de links (Amazon e Magalu), ofertas, modelos de mensagem, contas de afiliado, várias lojas |
 | Banco (`supabase/migrations`) | Aplicado no projeto Supabase `ofertiva` (sa-east-1), com RLS em todas as tabelas |
 | WhatsApp (`server/`) | **Fase 2**: conexão por QR code (Baileys), sincronização de grupos, envio de oferta com foto para grupos escolhidos |
+| Cupons automáticos (`server/src/coupon-sources.js`) | O servidor lê a cada 3 h as páginas oficiais de cupons da KaBuM!, Pichau e Magalu; o painel tem a fila "Captados nas lojas" para aprovar e mandar para a fila das campanhas; a extensão mostra os cupons do site aberto |
 | Campanhas com fila, Shopee/ML, relatórios | Próximas fases |
 
 ## Rodar localmente

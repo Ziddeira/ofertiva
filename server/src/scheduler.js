@@ -2,8 +2,9 @@
 // respeitando dias da semana, janela de horário (no fuso da campanha) e intervalo entre envios.
 import {db, must} from './db.js';
 import {sendToDestinations, sessionStatus} from './whatsapp.js';
-import {DEFAULT_TEMPLATE, renderTemplate} from './template.js';
+import {DEFAULT_TEMPLATE, couponText, renderTemplate} from './template.js';
 import {runDueBots} from './bots.js';
+import {CAPTURE_EVERY_MS, captureAll, todaySp} from './coupons.js';
 
 const TICK_MS = 30000;
 const WEEKDAYS = {Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6};
@@ -41,31 +42,41 @@ async function processCampaign(campaign) {
   if (!destinations.some(d => sessionStatus(d.instance_id) === 'connected')) return;
 
   const [item] = must(await db.from('campaign_queue')
-    .select('id, product_id, products (*)').eq('campaign_id', campaign.id).eq('status', 'pending')
+    .select('id, product_id, coupon_id, products (*), coupons (*)').eq('campaign_id', campaign.id).eq('status', 'pending')
     .order('position', {ascending: true}).limit(1));
-  if (!item || !item.products) return;
+  if (!item || (!item.products && !item.coupons)) return;
+
+  // Cupom vencido ou retirado pela loja não é publicado: sai da fila e o próximo vai no ciclo seguinte
+  if (item.coupons && (!item.coupons.active || (item.coupons.expires_at && item.coupons.expires_at < todaySp()))) {
+    must(await db.from('campaign_queue').update({status: 'removed', error: 'Cupom vencido ou retirado pela loja.'}).eq('id', item.id));
+    return;
+  }
 
   // Reserva o item (evita envio duplo se dois ciclos se cruzarem)
   const claimed = must(await db.from('campaign_queue').update({status: 'sending'})
     .eq('id', item.id).eq('status', 'pending').select('id'));
   if (!claimed.length) return;
 
-  let body = DEFAULT_TEMPLATE;
-  const templateQuery = campaign.template_id
-    ? db.from('message_templates').select('body').eq('id', campaign.template_id).limit(1)
-    : db.from('message_templates').select('body').eq('store_id', campaign.store_id).eq('is_default', true).limit(1);
-  const [template] = must(await templateQuery);
-  if (template) body = template.body;
-
-  const text = renderTemplate(body, item.products);
+  let text;
+  if (item.coupons) {
+    text = couponText(item.coupons);
+  } else {
+    let body = DEFAULT_TEMPLATE;
+    const templateQuery = campaign.template_id
+      ? db.from('message_templates').select('body').eq('id', campaign.template_id).limit(1)
+      : db.from('message_templates').select('body').eq('store_id', campaign.store_id).eq('is_default', true).limit(1);
+    const [template] = must(await templateQuery);
+    if (template) body = template.body;
+    text = renderTemplate(body, item.products);
+  }
   let status = 'failed';
   let error = null;
   try {
     const out = await sendToDestinations(campaign.user_id, {
       destinationIds: destinations.map(d => d.id),
       text,
-      imageUrl: item.products.image_url,
-      productId: item.product_id,
+      imageUrl: item.products ? item.products.image_url : null,
+      productId: item.product_id || null,
       campaignId: campaign.id
     });
     const sent = out.results.filter(r => r.status === 'sent').length;
@@ -84,6 +95,8 @@ async function processCampaign(campaign) {
 
 const BOTS_EVERY_MS = 5 * 60000;
 let lastBotsCheck = 0;
+// Primeira captura de cupons 1 min depois de ligar; depois a cada 3 h
+let lastCapture = Date.now() - CAPTURE_EVERY_MS + 60000;
 
 async function tick() {
   if (running) return;
@@ -93,6 +106,11 @@ async function tick() {
     if (Date.now() - lastBotsCheck >= BOTS_EVERY_MS) {
       lastBotsCheck = Date.now();
       await runDueBots().catch(err => console.error('[bots]', err.message));
+    }
+    // Cupons das lojas: roda em paralelo para não atrasar as campanhas
+    if (Date.now() - lastCapture >= CAPTURE_EVERY_MS) {
+      lastCapture = Date.now();
+      captureAll().catch(err => console.error('[cupons]', err.message));
     }
     const campaigns = must(await db.from('campaigns').select('*').eq('active', true));
     for (const campaign of campaigns) {

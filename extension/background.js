@@ -3,6 +3,7 @@
 // - guarda a lista de produtos capturados (botões nas páginas das lojas)
 // - recebe a conexão vinda do painel da Ofertiva (só das origens permitidas)
 import {CONFIG} from './config.js';
+import {getSession, loadCoupons} from './lib.js';
 
 const MAX_CAPTURED = 500;
 
@@ -25,6 +26,21 @@ async function updateBadge(list) {
   await chrome.action.setBadgeText({text: n ? String(n) : ''});
 }
 
+// Cache curto dos cupons por site, para não chamar o servidor a cada página aberta
+const couponCache = new Map(); // site → {at, data}
+async function couponsFor(site, fresh) {
+  const session = await getSession();
+  const key = `${session ? session.store_id : '-'}:${site}`;
+  const hit = couponCache.get(key);
+  if (!fresh && hit && Date.now() - hit.at < 10 * 60000) return hit.data;
+  const data = await loadCoupons(session, site);
+  couponCache.set(key, {at: Date.now(), data});
+  return data;
+}
+chrome.storage.onChanged.addListener(changes => {
+  if (changes.session) couponCache.clear();
+});
+
 // Mensagens internas (content script e painel lateral)
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   (async () => {
@@ -43,6 +59,20 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       await chrome.storage.local.set({captured: list});
       await updateBadge(list);
       sendResponse({captured});
+      return;
+    }
+    // Cupons do site aberto (pedido pelo aviso que aparece nas páginas das lojas)
+    if (message.type === 'getCoupons') {
+      try {
+        sendResponse({ok: true, ...(await couponsFor(String(message.site || ''), Boolean(message.fresh)))});
+      } catch (error) {
+        sendResponse({ok: false, error: error.message, items: []});
+      }
+      return;
+    }
+    if (message.type === 'openPanel') {
+      if (_sender.tab) await chrome.sidePanel.open({tabId: _sender.tab.id}).catch(() => {});
+      sendResponse({ok: true});
       return;
     }
     if (message.type === 'addMany') {

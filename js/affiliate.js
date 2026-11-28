@@ -92,6 +92,17 @@
     }
   };
 
+  // Lojas que aparecem nos cupons. Kabum e Pichau só têm cupom (sem conversor de link por enquanto).
+  const COUPON_SITES = {
+    amazon: {label: 'Amazon', color: '#ff9900'},
+    magalu: {label: 'Magalu', color: '#0086ff'},
+    shopee: {label: 'Shopee', color: '#ee4d2d'},
+    mercadolivre: {label: 'Mercado Livre', color: '#ffe600'},
+    kabum: {label: 'KaBuM!', color: '#ff6500'},
+    pichau: {label: 'Pichau', color: '#e5202e'}
+  };
+  const siteLabel = key => (COUPON_SITES[key] ? COUPON_SITES[key].label : String(key || ''));
+
   function detectMarketplace(rawUrl) {
     let url;
     try {
@@ -168,7 +179,7 @@
       desconto: discount(product.price, product.old_price),
       cupom: product.coupon || '',
       link: product.affiliate_url || product.original_url || '',
-      loja: product.marketplace ? MARKETPLACES[product.marketplace].label : ''
+      loja: product.marketplace ? siteLabel(product.marketplace) : ''
     };
     return body
       .split('\n')
@@ -215,5 +226,5 @@
     return value;
   }
 
-  window.OfertivaAffiliate = {MARKETPLACES, detectMarketplace, convert, renderTemplate, brl, discount, normalizeIdentifier};
+  window.OfertivaAffiliate = {MARKETPLACES, COUPON_SITES, siteLabel, detectMarketplace, convert, renderTemplate, brl, discount, normalizeIdentifier};
 })();
