@@ -1,0 +1,156 @@
+// API HTTP do servidor da Ofertiva. Toda rota (exceto /health) exige o token de login do painel.
+import http from 'node:http';
+import {db, must, userFromToken} from './db.js';
+import {
+  activeSessions, closeAll, restoreSessions, sendToDestinations, sessionStatus,
+  startSession, stopSession, syncGroups
+} from './whatsapp.js';
+
+const PORT = Number(process.env.PORT || 8080);
+const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
+const MAX_BODY = 100 * 1024;
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+class HttpError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.status = status;
+  }
+}
+
+function cors(req, res) {
+  const origin = req.headers.origin;
+  if (origin && ALLOWED.includes(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Headers', 'Authorization, Content-Type');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Max-Age', '600');
+  }
+}
+
+function send(res, status, body) {
+  res.writeHead(status, {'Content-Type': 'application/json; charset=utf-8'});
+  res.end(JSON.stringify(body));
+}
+
+async function readJson(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) throw new HttpError(413, 'Requisição grande demais.');
+    chunks.push(chunk);
+  }
+  if (!chunks.length) return {};
+  try {
+    return JSON.parse(Buffer.concat(chunks).toString('utf8'));
+  } catch {
+    throw new HttpError(400, 'JSON inválido.');
+  }
+}
+
+async function requireUser(req) {
+  const header = req.headers.authorization || '';
+  const token = header.startsWith('Bearer ') ? header.slice(7) : null;
+  const user = await userFromToken(token);
+  if (!user) throw new HttpError(401, 'Sessão expirada. Entre de novo.');
+  return user;
+}
+
+async function ownedInstance(user, id) {
+  if (!UUID.test(id)) throw new HttpError(400, 'Instância inválida.');
+  const rows = must(await db.from('whatsapp_instances').select('*').eq('id', id).eq('user_id', user.id).limit(1));
+  if (!rows.length) throw new HttpError(404, 'Conexão não encontrada.');
+  return rows[0];
+}
+
+const routes = [
+  ['GET', /^\/health$/, async () => ({ok: true, sessions: activeSessions()}), {public: true}],
+
+  ['POST', /^\/instances\/([^/]+)\/connect$/, async ({user, params}) => {
+    const instance = await ownedInstance(user, params[0]);
+    return {status: await startSession(instance)};
+  }],
+
+  ['POST', /^\/instances\/([^/]+)\/disconnect$/, async ({user, params}) => {
+    const instance = await ownedInstance(user, params[0]);
+    await stopSession(instance.id, {logout: true});
+    return {status: 'disconnected'};
+  }],
+
+  ['GET', /^\/instances\/([^/]+)\/status$/, async ({user, params}) => {
+    const instance = await ownedInstance(user, params[0]);
+    return {status: sessionStatus(instance.id)};
+  }],
+
+  ['POST', /^\/instances\/([^/]+)\/sync-groups$/, async ({user, params}) => {
+    const instance = await ownedInstance(user, params[0]);
+    try {
+      return {count: await syncGroups(instance.id)};
+    } catch (err) {
+      throw new HttpError(err.status || 500, err.message);
+    }
+  }],
+
+  ['POST', /^\/send$/, async ({user, body}) => {
+    const ids = Array.isArray(body.destination_ids) ? body.destination_ids.filter(id => UUID.test(id)) : [];
+    const text = typeof body.text === 'string' ? body.text.trim() : '';
+    if (!ids.length) throw new HttpError(400, 'Escolha pelo menos um grupo.');
+    if (ids.length > 50) throw new HttpError(400, 'Máximo de 50 grupos por envio.');
+    if (!text || text.length > 4000) throw new HttpError(400, 'Mensagem vazia ou longa demais.');
+    const productId = UUID.test(body.product_id || '') ? body.product_id : null;
+    if (productId) {
+      const owns = must(await db.from('products').select('id').eq('id', productId).eq('user_id', user.id).limit(1));
+      if (!owns.length) throw new HttpError(404, 'Oferta não encontrada.');
+    }
+    return sendToDestinations(user.id, {
+      destinationIds: ids,
+      text,
+      imageUrl: typeof body.image_url === 'string' && body.image_url ? body.image_url : null,
+      productId
+    });
+  }]
+];
+
+const server = http.createServer(async (req, res) => {
+  cors(req, res);
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  const path = new URL(req.url, 'http://localhost').pathname;
+  try {
+    for (const [method, pattern, handler, opts = {}] of routes) {
+      const match = path.match(pattern);
+      if (!match || method !== req.method) continue;
+      const user = opts.public ? null : await requireUser(req);
+      const body = req.method === 'POST' ? await readJson(req) : {};
+      send(res, 200, await handler({user, body, params: match.slice(1)}));
+      return;
+    }
+    throw new HttpError(404, 'Rota não encontrada.');
+  } catch (err) {
+    const status = err.status || 500;
+    if (status >= 500) console.error('[api]', req.method, path, err);
+    send(res, status, {error: status >= 500 ? 'Erro interno no servidor.' : err.message});
+  }
+});
+
+server.listen(PORT, () => {
+  console.log(`Ofertiva server ouvindo na porta ${PORT}. Origens permitidas: ${ALLOWED.join(', ') || '(nenhuma)'}`);
+  restoreSessions()
+    .then(n => console.log(`Sessões de WhatsApp restauradas: ${n}`))
+    .catch(err => console.error('[restaurar]', err.message));
+});
+
+function shutdown() {
+  console.log('Encerrando…');
+  closeAll();
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 5000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

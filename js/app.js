@@ -160,6 +160,36 @@
 
   const api = db ? supabaseApi() : demoApi();
 
+  // ───────────────────────── Servidor de envio (pasta server/) ─────────────────────────
+  const SERVER_URL = ((window.OFERTIVA_CONFIG || {}).serverUrl || '').replace(/\/$/, '');
+
+  async function server(path, {method = 'POST', body} = {}) {
+    if (!db || !SERVER_URL) {
+      throw new Error('Servidor de envio não configurado (serverUrl em js/config.js).');
+    }
+    const {data} = await db.auth.getSession();
+    let response;
+    try {
+      response = await fetch(SERVER_URL + path, {
+        method,
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + (data.session ? data.session.access_token : '')
+        },
+        body: body ? JSON.stringify(body) : undefined
+      });
+    } catch {
+      throw new Error('Não consegui falar com o servidor de envio. Ele está ligado?');
+    }
+    const json = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw new Error(json.error || `Erro ${response.status} no servidor.`);
+    }
+    return json;
+  }
+
+  let cleanup = null; // função para parar timers da tela atual
+
   // ───────────────────────── Sessão e loja ─────────────────────────
   async function boot() {
     if (db) {
@@ -269,12 +299,16 @@
     ofertas: {title: 'Ofertas', render: renderOffers},
     modelos: {title: 'Modelos de mensagem', render: renderTemplates},
     campanhas: {title: 'Campanhas', render: () => renderSoon('campanhas')},
-    whatsapp: {title: 'WhatsApp', render: () => renderSoon('whatsapp')},
+    whatsapp: {title: 'WhatsApp', render: renderWhatsApp},
     lojas: {title: 'Contas de afiliado', render: renderAccounts},
     relatorios: {title: 'Relatórios', render: () => renderSoon('relatorios')}
   };
 
   async function route() {
+    if (cleanup) {
+      cleanup();
+      cleanup = null;
+    }
     const name = (window.location.hash.match(/^#\/([\w-]+)/) || [])[1];
     const current = routes[name] ? name : 'inicio';
     if (!routes[name]) {
@@ -328,7 +362,7 @@
       {done: accounts > 0, title: 'Cadastre suas contas de afiliado', sub: 'Tag da Amazon, loja do Magalu…', href: '#/lojas'},
       {done: products > 0, title: 'Converta seu primeiro link', sub: 'Gere o link de afiliado e salve a oferta.', href: '#/conversor'},
       {done: templates > 0, title: 'Ajuste o modelo de mensagem', sub: 'Defina como a oferta aparece no grupo.', href: '#/modelos'},
-      {done: instances > 0, title: 'Conecte seu WhatsApp', sub: 'Disponível na próxima fase.', href: '#/whatsapp'},
+      {done: instances > 0, title: 'Conecte seu WhatsApp', sub: 'Leia o QR code com o celular do chip da operação.', href: '#/whatsapp'},
       {done: campaigns > 0, title: 'Crie uma campanha', sub: 'Disponível em breve.', href: '#/campanhas'}
     ];
     const done = steps.filter(x => x.done).length;
@@ -494,7 +528,7 @@
     }
 
     view.innerHTML = `${demoNotice()}
-      <p class="view-intro">Suas ofertas salvas. Copie a mensagem pronta para colar no grupo. O envio automático chega com a conexão do WhatsApp.</p>
+      <p class="view-intro">Suas ofertas salvas. Envie agora para os seus grupos do WhatsApp ou copie a mensagem pronta.</p>
       <div class="item-list">${products.map(p => `
         <article class="item">
           ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb"><i class="fas fa-image" aria-hidden="true"></i></span>'}
@@ -504,6 +538,7 @@
               ${p.price ? ' ' + esc(AF.brl(p.price)) : ''}${p.old_price ? ` <s>${esc(AF.brl(p.old_price))}</s>` : ''}</p>
           </div>
           <div class="actions">
+            <button class="btn btn-sm" type="button" data-act="send" data-id="${esc(p.id)}"><i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar</button>
             <button class="icon-btn" type="button" data-act="msg" data-id="${esc(p.id)}" aria-label="Copiar mensagem"><i class="fas fa-message" aria-hidden="true"></i></button>
             <button class="icon-btn" type="button" data-act="link" data-id="${esc(p.id)}" aria-label="Copiar link de afiliado"><i class="fas fa-link" aria-hidden="true"></i></button>
             <button class="icon-btn danger" type="button" data-act="del" data-id="${esc(p.id)}" aria-label="Excluir oferta"><i class="fas fa-trash" aria-hidden="true"></i></button>
@@ -514,7 +549,13 @@
       const btn = event.target.closest('button[data-act]');
       if (!btn) return;
       const p = products.find(x => x.id === btn.dataset.id);
-      if (btn.dataset.act === 'msg') {
+      if (btn.dataset.act === 'send') {
+        if (!template) {
+          toast('Crie um modelo de mensagem primeiro.', 'error');
+          return;
+        }
+        openSendModal(p, AF.renderTemplate(template.body, p));
+      } else if (btn.dataset.act === 'msg') {
         if (!template) {
           toast('Crie um modelo de mensagem primeiro.', 'error');
           return;
@@ -729,6 +770,251 @@
       renderChrome();
       toast('Loja criada.');
       renderAccounts();
+    });
+  }
+
+  // ───────────────────────── WhatsApp ─────────────────────────
+  function qrSvg(text) {
+    if (typeof window.qrcode !== 'function') return '<p>Não consegui carregar o gerador de QR.</p>';
+    const qr = window.qrcode(0, 'L');
+    qr.addData(text);
+    qr.make();
+    return qr.createSvgTag({cellSize: 5, margin: 2, scalable: true});
+  }
+
+  async function renderWhatsApp() {
+    if (api.demo || !SERVER_URL) {
+      view.innerHTML = `${demoNotice()}<div class="notice"><i class="fas fa-plug" aria-hidden="true"></i>
+        <div>A conexão com o WhatsApp precisa do Supabase e do servidor de envio configurados em <code>js/config.js</code>.</div></div>`;
+      return;
+    }
+
+    const [instance] = await api.list('whatsapp_instances', {store_id: state.storeId});
+    const status = instance ? instance.status : 'disconnected';
+
+    if (status === 'connected') {
+      await renderWhatsAppConnected(instance);
+      return;
+    }
+
+    if (status === 'qr' || status === 'connecting') {
+      view.innerHTML = `
+        <div class="two-col">
+          <section class="panel">
+            <h2>Leia o QR code com o celular</h2>
+            <ol class="wa-steps">
+              <li>Abra o <strong>WhatsApp</strong> no celular do chip da operação.</li>
+              <li>Toque em <strong>⋮ Mais opções</strong> (Android) ou <strong>Configurações</strong> (iPhone).</li>
+              <li>Toque em <strong>Aparelhos conectados → Conectar um aparelho</strong>.</li>
+              <li>Aponte a câmera para o código ao lado.</li>
+            </ol>
+            <div class="form-actions"><button class="btn btn-outline btn-sm" type="button" id="wa-cancel">Cancelar</button></div>
+          </section>
+          <section class="panel qr-panel" aria-live="polite">
+            <div class="qr-box" id="qr-box">${instance.qr_code ? qrSvg(instance.qr_code)
+              : '<span class="spinner" aria-hidden="true"></span><p>Gerando QR code…</p>'}</div>
+            <p class="qr-hint">O código muda a cada ~20 segundos.</p>
+          </section>
+        </div>`;
+
+      let lastQr = instance.qr_code;
+      const timer = setInterval(async () => {
+        try {
+          const [fresh] = await api.list('whatsapp_instances', {store_id: state.storeId});
+          if (!fresh || fresh.status === 'connected' || fresh.status === 'disconnected') {
+            clearInterval(timer);
+            if (fresh && fresh.status === 'connected') toast('WhatsApp conectado!');
+            if (fresh && fresh.status === 'disconnected') toast('O QR code expirou. Gere um novo.', 'error');
+            renderWhatsApp();
+            return;
+          }
+          if (fresh.qr_code && fresh.qr_code !== lastQr) {
+            lastQr = fresh.qr_code;
+            $('qr-box').innerHTML = qrSvg(fresh.qr_code);
+          }
+        } catch {
+          // tenta de novo no próximo ciclo
+        }
+      }, 2000);
+      cleanup = () => clearInterval(timer);
+
+      $('wa-cancel').addEventListener('click', async () => {
+        try {
+          await server(`/instances/${instance.id}/disconnect`);
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+        renderWhatsApp();
+      });
+      return;
+    }
+
+    // Desconectado
+    view.innerHTML = `
+      <section class="panel wa-connect">
+        <i class="fab fa-whatsapp wa-big" aria-hidden="true"></i>
+        <h2>Conecte o WhatsApp da sua operação</h2>
+        <p>A Ofertiva se conecta como um "aparelho conectado" (igual ao WhatsApp Web) e passa a enxergar seus grupos para publicar as ofertas.</p>
+        <div class="notice" style="text-align:left"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i>
+          <div>Use um <strong>chip dedicado</strong> às ofertas. Essa conexão não é oficial do WhatsApp e números que enviam muitas mensagens podem ser bloqueados.</div></div>
+        <button class="btn btn-lg" type="button" id="wa-connect"><i class="fas fa-qrcode" aria-hidden="true"></i> Gerar QR code</button>
+      </section>`;
+
+    $('wa-connect').addEventListener('click', async event => {
+      const btn = event.currentTarget;
+      btn.disabled = true;
+      try {
+        const [existing] = await api.list('whatsapp_instances', {store_id: state.storeId});
+        const inst = existing || await api.insert('whatsapp_instances', {store_id: state.storeId});
+        await server(`/instances/${inst.id}/connect`);
+        renderWhatsApp();
+      } catch (error) {
+        toast(error.message, 'error');
+        btn.disabled = false;
+      }
+    });
+  }
+
+  async function renderWhatsAppConnected(instance) {
+    const groups = await api.list('destinations', {store_id: state.storeId, channel: 'whatsapp'}, 'name', true);
+    const phone = instance.phone ? '+' + instance.phone : 'número conectado';
+
+    view.innerHTML = `
+      <section class="panel wa-status">
+        <div>
+          <span class="tag tag-ok"><i class="fas fa-circle" aria-hidden="true" style="font-size:.5rem"></i> Conectado</span>
+          <h2 style="margin-top:.5rem">${esc(phone)}</h2>
+          <p>${groups.length} grupo${groups.length === 1 ? '' : 's'} encontrado${groups.length === 1 ? '' : 's'}. Marque os que devem receber ofertas.</p>
+        </div>
+        <div class="form-actions" style="margin-top:0">
+          <button class="btn btn-outline btn-sm" type="button" id="wa-sync"><i class="fas fa-rotate" aria-hidden="true"></i> Atualizar grupos</button>
+          <button class="btn btn-danger btn-sm" type="button" id="wa-logout"><i class="fas fa-link-slash" aria-hidden="true"></i> Desconectar</button>
+        </div>
+      </section>
+      ${groups.length ? `
+      <section class="panel">
+        <h2>Grupos</h2>
+        <ul class="group-list">${groups.map(g => `
+          <li>
+            <label><input type="checkbox" data-group="${esc(g.id)}"${g.active ? ' checked' : ''}> <span>${esc(g.name)}</span></label>
+            <button class="btn btn-outline btn-sm" type="button" data-test="${esc(g.id)}">Enviar teste</button>
+          </li>`).join('')}
+        </ul>
+      </section>` : `<div class="empty"><i class="fas fa-users" aria-hidden="true"></i>
+        Nenhum grupo encontrado. Entre em um grupo com este número e clique em "Atualizar grupos".</div>`}`;
+
+    $('wa-sync').addEventListener('click', async event => {
+      event.currentTarget.disabled = true;
+      try {
+        const {count} = await server(`/instances/${instance.id}/sync-groups`);
+        toast(`${count} grupo${count === 1 ? '' : 's'} sincronizado${count === 1 ? '' : 's'}.`);
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      renderWhatsApp();
+    });
+
+    $('wa-logout').addEventListener('click', async () => {
+      if (!confirm('Desconectar este WhatsApp da Ofertiva? Os envios param até você conectar de novo.')) return;
+      try {
+        await server(`/instances/${instance.id}/disconnect`);
+        toast('WhatsApp desconectado.');
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      renderWhatsApp();
+    });
+
+    const list = view.querySelector('.group-list');
+    if (!list) return;
+    list.addEventListener('change', async event => {
+      const box = event.target.closest('[data-group]');
+      if (!box) return;
+      try {
+        await api.update('destinations', box.dataset.group, {active: box.checked});
+      } catch (error) {
+        box.checked = !box.checked;
+        toast('Erro ao salvar: ' + (error.message || ''), 'error');
+      }
+    });
+    list.addEventListener('click', async event => {
+      const btn = event.target.closest('[data-test]');
+      if (!btn) return;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Enviando';
+      try {
+        const {results} = await server('/send', {
+          body: {destination_ids: [btn.dataset.test], text: '✅ Teste da Ofertiva: este grupo está pronto para receber ofertas.'}
+        });
+        const r = results[0];
+        toast(r && r.status === 'sent' ? 'Mensagem de teste enviada!' : 'Falhou: ' + ((r && r.error) || 'erro desconhecido'), r && r.status === 'sent' ? '' : 'error');
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      btn.disabled = false;
+      btn.textContent = 'Enviar teste';
+    });
+  }
+
+  // ───────────────────────── Enviar oferta agora ─────────────────────────
+  async function openSendModal(product, text) {
+    const modal = $('send-modal');
+    if (api.demo || !SERVER_URL) {
+      toast('O envio precisa do Supabase e do servidor configurados.', 'error');
+      return;
+    }
+    const groups = (await api.list('destinations', {store_id: state.storeId, channel: 'whatsapp', active: true}, 'name', true));
+
+    modal.innerHTML = `
+      <form method="dialog" class="modal-body" id="send-form">
+        <header class="modal-head">
+          <h2 id="send-title">Enviar oferta agora</h2>
+          <button class="icon-btn" value="cancel" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+        </header>
+        <div class="wa-preview"><div class="wa-bubble">${product.image_url ? '<i class="fas fa-image" aria-hidden="true"></i> <em>[imagem do produto]</em>\n' : ''}${waFormat(text)}</div></div>
+        ${groups.length ? `
+          <fieldset class="send-groups">
+            <legend>Grupos (${groups.length})</legend>
+            <label class="all"><input type="checkbox" id="send-all" checked> Todos</label>
+            ${groups.map(g => `<label><input type="checkbox" name="g" value="${esc(g.id)}" checked> ${esc(g.name)}</label>`).join('')}
+          </fieldset>` : `<div class="notice"><i class="fas fa-circle-info" aria-hidden="true"></i>
+            <div>Nenhum grupo ativo. <a href="#/whatsapp" style="color:var(--brand)">Conecte o WhatsApp e marque os grupos</a>.</div></div>`}
+        <p class="modal-msg" id="send-msg" role="status"></p>
+        <div class="form-actions">
+          <button class="btn" type="button" id="send-go"${groups.length ? '' : ' disabled'}><i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar</button>
+          <button class="btn btn-outline" value="cancel">Cancelar</button>
+        </div>
+      </form>`;
+    modal.showModal();
+
+    const all = $('send-all');
+    if (all) {
+      all.addEventListener('change', () => modal.querySelectorAll('input[name=g]').forEach(i => { i.checked = all.checked; }));
+    }
+
+    $('send-go').addEventListener('click', async event => {
+      const btn = event.currentTarget;
+      const ids = [...modal.querySelectorAll('input[name=g]:checked')].map(i => i.value);
+      if (!ids.length) {
+        $('send-msg').textContent = 'Escolha pelo menos um grupo.';
+        return;
+      }
+      btn.disabled = true;
+      $('send-msg').textContent = `Enviando para ${ids.length} grupo${ids.length > 1 ? 's' : ''}… (há uma pausa de alguns segundos entre grupos)`;
+      try {
+        const out = await server('/send', {
+          body: {destination_ids: ids, text, image_url: product.image_url || null, product_id: product.id}
+        });
+        const ok = out.results.filter(r => r.status === 'sent').length;
+        const failed = out.results.filter(r => r.status !== 'sent');
+        $('send-msg').innerHTML = `<strong>${ok} de ${out.results.length} enviados.</strong>` +
+          (out.imageError ? `<br>A imagem não foi usada: ${esc(out.imageError)}` : '') +
+          failed.map(f => `<br>✗ ${esc(f.name)}: ${esc(f.error)}`).join('');
+        btn.hidden = true;
+      } catch (error) {
+        $('send-msg').textContent = error.message;
+        btn.disabled = false;
+      }
     });
   }
 

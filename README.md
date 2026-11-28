@@ -10,7 +10,8 @@ Plataforma de automação de ofertas para afiliados: gera links de afiliado (Sho
 | Login/cadastro (`login.html`) | **Real** via Supabase Auth: senha, link mágico e Google (Google precisa ser ativado no Supabase) |
 | Painel (`app/`) | Início, conversor de links (Amazon e Magalu), ofertas, modelos de mensagem, contas de afiliado, várias lojas |
 | Banco (`supabase/migrations`) | Aplicado no projeto Supabase `ofertiva` (sa-east-1), com RLS em todas as tabelas |
-| WhatsApp, campanhas, Shopee/ML, relatórios | Próximas fases (servidor Node no Railway) |
+| WhatsApp (`server/`) | **Fase 2**: conexão por QR code (Baileys), sincronização de grupos, envio de oferta com foto para grupos escolhidos |
+| Campanhas com fila, Shopee/ML, relatórios | Próximas fases |
 
 ## Rodar localmente
 
@@ -26,6 +27,22 @@ Sem `js/config.js` preenchido, o painel roda em **modo demonstração** (dados n
 1. **Authentication → URL Configuration**: defina o *Site URL* (o domínio onde o site ficar hospedado) e adicione em *Redirect URLs* `http://localhost:5187/app/` e `https://SEU-DOMINIO/app/`. Sem isso, o link mágico e o Google voltam para o endereço errado.
 2. **Authentication → SMTP Settings**: configure um SMTP próprio (Resend, Brevo, etc.). O SMTP padrão do Supabase só envia e-mails para membros da equipe do projeto e tem limite baixo por hora.
 3. **Authentication → Providers → Google**: ative e informe o Client ID/Secret do Google Cloud para o botão "Continuar com o Google".
+
+## Servidor de envio (`server/`)
+
+Node 20+, roda 24h para manter o WhatsApp conectado. A sessão fica salva no banco (`whatsapp_auth`), então sobrevive a reinícios.
+
+```bash
+cd server
+cp .env.example .env   # preencha SUPABASE_SERVICE_ROLE_KEY (chave secreta, NUNCA no front nem no git)
+npm install
+npm run dev            # http://localhost:8080/health
+```
+
+**Deploy no Railway:** New Project → Deploy from GitHub repo → `ofertiva`, com **Root Directory = `server`**.
+Em *Variables*: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ALLOWED_ORIGINS` (endereços do site, separados por vírgula).
+Em *Settings → Networking*, gere um domínio e coloque-o em `serverUrl` no `js/config.js`.
+Mantenha **1 réplica** e não rode o servidor local ao mesmo tempo: duas cópias brigam pela mesma sessão do WhatsApp.
 
 ## Estrutura
 
