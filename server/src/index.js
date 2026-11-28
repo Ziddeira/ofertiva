@@ -5,6 +5,8 @@ import {
   activeSessions, closeAll, restoreSessions, sendToDestinations, sessionStatus,
   startSession, stopSession, syncGroups
 } from './whatsapp.js';
+import {credentialStatus, deleteCredential, loadCredential, saveCredential} from './vault.js';
+import * as shopee from './shopee.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -65,7 +67,86 @@ async function ownedInstance(user, id) {
   return rows[0];
 }
 
+async function ownedStore(user, id) {
+  if (!UUID.test(id || '')) throw new HttpError(400, 'Loja inválida.');
+  const rows = must(await db.from('stores').select('id').eq('id', id).eq('user_id', user.id).limit(1));
+  if (!rows.length) throw new HttpError(404, 'Loja não encontrada.');
+  return id;
+}
+
+async function shopeeCred(storeId) {
+  const cred = await loadCredential(storeId, 'shopee');
+  if (!cred) throw new HttpError(409, 'Conecte sua conta Shopee (App ID e Secret) em Contas de afiliado.');
+  return cred;
+}
+
+const asHttp = err => (err instanceof HttpError ? err : new HttpError(err.status || 502, err.message));
+
 const routes = [
+  // ── Credenciais das APIs de afiliado (os segredos nunca voltam para o navegador) ──
+  ['GET', /^\/credentials$/, async ({user, query}) => {
+    const storeId = await ownedStore(user, query.get('store_id'));
+    return {credentials: await credentialStatus(storeId)};
+  }],
+
+  ['POST', /^\/credentials\/shopee$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    const appId = String(body.app_id || '').replace(/\D/g, '');
+    const secret = String(body.secret || '').trim();
+    if (appId.length < 5 || secret.length < 8 || secret.length > 200) {
+      throw new HttpError(400, 'Informe o App ID (números) e o Secret da Shopee.');
+    }
+    try {
+      await shopee.verify({appId, secret});
+    } catch (err) {
+      throw asHttp(err);
+    }
+    await saveCredential({userId: user.id, storeId, marketplace: 'shopee', appId, secret});
+    must(await db.from('affiliate_accounts').upsert(
+      {user_id: user.id, store_id: storeId, marketplace: 'shopee', identifier: appId},
+      {onConflict: 'store_id,marketplace'}));
+    return {ok: true, appId};
+  }],
+
+  ['POST', /^\/credentials\/shopee\/delete$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    await deleteCredential(storeId, 'shopee');
+    must(await db.from('affiliate_accounts').delete().eq('store_id', storeId).eq('marketplace', 'shopee'));
+    return {ok: true};
+  }],
+
+  // ── Shopee ──
+  ['POST', /^\/shopee\/search$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    const keyword = String(body.keyword || '').trim().slice(0, 100);
+    if (!keyword) throw new HttpError(400, 'Digite o que você quer buscar.');
+    const page = Math.min(Math.max(parseInt(body.page, 10) || 1, 1), 50);
+    const sort = Object.hasOwn(shopee.SORTS, body.sort) ? body.sort : 'relevancia';
+    try {
+      return await shopee.searchProducts(await shopeeCred(storeId), {keyword, sort, page, limit: 24});
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
+  ['POST', /^\/shopee\/convert$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    let url;
+    try {
+      url = new URL(String(body.url || ''));
+    } catch {
+      throw new HttpError(400, 'Link inválido.');
+    }
+    if (!/(^|\.)shopee\.com\.br$|^shp\.ee$|^s\.shopee\.com\.br$/.test(url.hostname.replace(/^www\./, ''))) {
+      throw new HttpError(400, 'Esse link não é da Shopee.');
+    }
+    try {
+      return {url: await shopee.shortLink(await shopeeCred(storeId), url.href, 'ofertiva')};
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
   ['GET', /^\/health$/, async () => ({ok: true, sessions: activeSessions()}), {public: true}],
 
   ['POST', /^\/instances\/([^/]+)\/connect$/, async ({user, params}) => {
@@ -121,14 +202,15 @@ const server = http.createServer(async (req, res) => {
     return;
   }
 
-  const path = new URL(req.url, 'http://localhost').pathname;
+  const parsed = new URL(req.url, 'http://localhost');
+  const path = parsed.pathname;
   try {
     for (const [method, pattern, handler, opts = {}] of routes) {
       const match = path.match(pattern);
       if (!match || method !== req.method) continue;
       const user = opts.public ? null : await requireUser(req);
       const body = req.method === 'POST' ? await readJson(req) : {};
-      send(res, 200, await handler({user, body, params: match.slice(1)}));
+      send(res, 200, await handler({user, body, params: match.slice(1), query: parsed.searchParams}));
       return;
     }
     throw new HttpError(404, 'Rota não encontrada.');
@@ -141,6 +223,11 @@ const server = http.createServer(async (req, res) => {
 
 server.listen(PORT, () => {
   console.log(`Ofertiva server ouvindo na porta ${PORT}. Origens permitidas: ${ALLOWED.join(', ') || '(nenhuma)'}`);
+  // RESTORE_SESSIONS=false: útil para rodar uma cópia local sem disputar o WhatsApp com a de produção
+  if (process.env.RESTORE_SESSIONS === 'false') {
+    console.log('Restauração de sessões desativada (RESTORE_SESSIONS=false).');
+    return;
+  }
   restoreSessions()
     .then(n => console.log(`Sessões de WhatsApp restauradas: ${n}`))
     .catch(err => console.error('[restaurar]', err.message));

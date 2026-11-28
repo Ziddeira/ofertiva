@@ -109,6 +109,66 @@
   color: var(--brand);
 }
 
+.nav-group summary {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  padding: .6rem .75rem;
+  border-radius: 10px;
+  font-size: .9rem;
+  font-weight: 500;
+  color: var(--text-secondary);
+  cursor: pointer;
+  list-style: none;
+  transition: background .2s, color .2s;
+}
+
+.nav-group summary::-webkit-details-marker {
+  display: none;
+}
+
+.nav-group summary i {
+  width: 18px;
+  text-align: center;
+}
+
+.nav-group summary::after {
+  content: '\f078';
+  margin-left: auto;
+  font-family: 'Font Awesome 6 Free';
+  font-size: .65rem;
+  font-weight: 900;
+  transition: transform .2s;
+}
+
+.nav-group[open] summary::after {
+  transform: rotate(180deg);
+}
+
+.nav-group summary:hover {
+  background: var(--surface);
+  color: var(--text);
+}
+
+.nav-group > a {
+  margin-left: 1.55rem;
+  padding: .45rem .75rem;
+  border-left: 1px solid var(--border);
+  border-radius: 0 10px 10px 0;
+  font-size: .86rem;
+}
+
+.soon-dot {
+  margin-left: auto;
+  padding: .05rem .4rem;
+  border-radius: 999px;
+  background: rgba(255, 159, 67, .12);
+  color: var(--accent);
+  font-size: .62rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
 .sidebar-foot {
   display: flex;
   flex-direction: column;
@@ -637,7 +697,7 @@
   text-align: center;
 }
 
-.soon i {
+.soon > i {
   margin-bottom: .8rem;
   font-size: 2rem;
   color: var(--brand);
@@ -866,6 +926,255 @@ input[type="checkbox"] {
 
 .modal-msg:empty {
   display: none;
+}
+
+/* Buscar produtos */
+.search-head {
+  padding-bottom: 0;
+}
+
+.search-title {
+  display: flex;
+  align-items: center;
+  gap: .9rem;
+  margin-bottom: 1.1rem;
+}
+
+.search-title h2 {
+  font-size: 1.2rem;
+}
+
+.search-title p {
+  margin: 0;
+  font-size: .88rem;
+  color: var(--text-secondary);
+}
+
+.search-icon {
+  display: grid;
+  flex-shrink: 0;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: rgba(255, 199, 39, .12);
+  color: var(--brand);
+}
+
+.tabs {
+  display: flex;
+  gap: .25rem;
+  overflow-x: auto;
+  border-top: 1px solid var(--border);
+  scrollbar-width: none;
+}
+
+.tab {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: .5rem;
+  padding: .85rem 1rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font-size: .92rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  border-bottom-color: var(--brand);
+  color: var(--brand);
+}
+
+.tab-dot {
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+}
+
+.search-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: .8rem;
+}
+
+.search-form .grow {
+  flex: 1 1 260px;
+}
+
+.search-form .field:not(.grow) {
+  flex: 0 1 200px;
+}
+
+.select-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: .8rem;
+  padding: .9rem 1.1rem;
+}
+
+.select-all {
+  display: flex;
+  align-items: center;
+  gap: .7rem;
+  cursor: pointer;
+}
+
+.select-all small {
+  display: block;
+  font-size: .78rem;
+  color: var(--text-secondary);
+}
+
+.select-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.product-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 1rem;
+}
+
+.pcard {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  transition: border-color .2s, box-shadow .2s;
+}
+
+.pcard.is-selected {
+  border-color: var(--brand);
+  box-shadow: 0 0 0 1px var(--brand);
+}
+
+.pcard-check {
+  position: absolute;
+  top: .6rem;
+  left: .6rem;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 9px;
+  background: rgba(6, 12, 24, .75);
+  cursor: pointer;
+}
+
+.pcard-off {
+  position: absolute;
+  top: .6rem;
+  right: .6rem;
+  z-index: 2;
+  padding: .2rem .5rem;
+  border-radius: 8px;
+  background: var(--danger);
+  color: #fff;
+  font-size: .78rem;
+  font-weight: 800;
+}
+
+.pcard-img {
+  aspect-ratio: 1;
+  background: #fff;
+}
+
+.pcard-img img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.pcard-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: .35rem;
+  padding: .8rem .9rem .4rem;
+}
+
+.pcard-body h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-family: var(--font-body);
+  font-size: .86rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  line-height: 1.35;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.pcard-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .4rem;
+}
+
+.pcard-price s {
+  font-size: .78rem;
+  color: var(--text-secondary);
+}
+
+.pcard-price strong {
+  font-family: var(--font-display);
+  font-size: 1.1rem;
+  color: var(--brand);
+}
+
+.pcard-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .4rem;
+  font-size: .75rem;
+  color: var(--text-secondary);
+}
+
+.pcard-shop {
+  overflow: hidden;
+  font-size: .75rem;
+  color: var(--text-secondary);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pcard-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: .4rem;
+  padding: .4rem .7rem .8rem;
+}
+
+/* Cupons */
+.coupon-code {
+  padding: .1rem .45rem;
+  border: 1px dashed rgba(255, 199, 39, .5);
+  border-radius: 6px;
+  font-size: .85rem;
+  color: var(--brand);
+}
+
+.item.is-muted {
+  opacity: .55;
+}
+
+.mkt-row form[data-secret] .input {
+  flex: 1 1 180px;
 }
 
 /* Toast */

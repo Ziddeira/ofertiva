@@ -54,9 +54,10 @@
       color: '#ee4d2d',
       field: 'App ID da Open API de afiliados',
       placeholder: '18300000000',
-      help: 'Só números. O <b>Secret</b> não vai aqui: ele será pedido de forma segura quando a conversão da Shopee entrar no ar (Fase 3).',
+      help: 'O <b>Secret</b> vai direto para o servidor da Ofertiva, que testa na Shopee e guarda <b>criptografado</b>. Ele nunca volta para o navegador.',
       pattern: /^\d{5,}$/,
-      ready: false,
+      ready: true,
+      server: true,
       links: [
         {label: 'Abrir o Shopee Afiliados', url: 'https://affiliate.shopee.com.br/'},
         {label: 'Abrir a Open API', url: 'https://affiliate.shopee.com.br/open_api'}
@@ -65,8 +66,8 @@
         'Acesse <b>affiliate.shopee.com.br</b>, entre com a sua conta da Shopee e faça a inscrição no <b>Programa de Afiliados</b>. A aprovação pode levar alguns dias.',
         'Depois de aprovado, clique em <b>Abrir a Open API</b> acima (no painel de afiliados, menu <b>Open API</b>).',
         'Solicite o acesso à API, se for pedido, e gere as credenciais. Aparecem dois dados: <b>App ID</b> (números) e <b>Secret</b> (senha da API).',
-        'Cole aqui <b>só o App ID</b> e salve. Guarde o Secret com você: <b>não cole o Secret em nenhum outro campo</b>.',
-        'Enquanto a Fase 3 não chega, você pode gerar links manualmente no próprio painel da Shopee (<b>Gerar link</b>) e salvá-los como oferta.'
+        'Cole o <b>App ID</b> e o <b>Secret</b> nos campos acima e clique em <b>Conectar</b>. A Ofertiva testa as credenciais na Shopee antes de salvar.',
+        'Pronto: a aba <b>Shopee</b> em <b>Buscar produtos</b> passa a funcionar, e o conversor aceita links da Shopee. Nunca envie o Secret por chat ou e-mail.'
       ]
     },
     mercadolivre: {

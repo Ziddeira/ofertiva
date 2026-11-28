@@ -295,11 +295,16 @@
   const view = $('view');
   const routes = {
     inicio: {title: 'Início', render: renderHome},
-    conversor: {title: 'Conversor de links', render: renderConverter},
-    ofertas: {title: 'Ofertas', render: renderOffers},
+    buscar: {title: 'Buscar produtos', render: renderSearch},
+    conversor: {title: 'Converter links', render: renderConverter},
+    ofertas: {title: 'Ofertas salvas', render: renderOffers},
+    cupons: {title: 'Cupons', render: renderCoupons},
+    landing: {title: 'Landing pages', render: () => renderSoon('landing')},
     modelos: {title: 'Modelos de mensagem', render: renderTemplates},
     campanhas: {title: 'Campanhas', render: () => renderSoon('campanhas')},
-    whatsapp: {title: 'WhatsApp', render: renderWhatsApp},
+    whatsapp: {title: 'WhatsApp e grupos', render: renderWhatsApp},
+    'bot-nicho': {title: 'Bot por nicho', render: () => renderSoon('bot-nicho')},
+    espelhamento: {title: 'Espelhamento de grupos', render: () => renderSoon('espelhamento')},
     lojas: {title: 'Contas de afiliado', render: renderAccounts},
     relatorios: {title: 'Relatórios', render: () => renderSoon('relatorios')}
   };
@@ -314,8 +319,12 @@
     if (!routes[name]) {
       history.replaceState(null, '', '#/inicio');
     }
-    document.querySelectorAll('.side-nav a').forEach(a =>
-      a.toggleAttribute('aria-current', a.dataset.route === current) && a.setAttribute('aria-current', 'page'));
+    document.querySelectorAll('.side-nav a').forEach(a => {
+      const active = a.dataset.route === current;
+      a.toggleAttribute('aria-current', active) && a.setAttribute('aria-current', 'page');
+      const group = a.closest('details.nav-group');
+      if (active && group) group.open = true;
+    });
     $('view-title').textContent = routes[current].title;
     document.title = routes[current].title + ' | Ofertiva';
 
@@ -394,8 +403,8 @@
     const template = await defaultTemplate();
 
     view.innerHTML = `${demoNotice()}
-      <p class="view-intro">Cole o link de um produto. Amazon e Magalu são convertidos na hora com a sua conta de afiliado.
-        Shopee e Mercado Livre chegam com o servidor.</p>
+      <p class="view-intro">Cole o link de um produto. Amazon e Magalu são convertidos na hora; a Shopee pela API oficial
+        (depois de conectar sua conta). O Mercado Livre chega com a extensão do Chrome.</p>
       <div class="two-col">
         <section class="panel">
           <form id="conv-form" novalidate>
@@ -460,7 +469,7 @@
     };
     offerForm.addEventListener('input', updatePreview);
 
-    $('conv-form').addEventListener('submit', event => {
+    $('conv-form').addEventListener('submit', async event => {
       event.preventDefault();
       const marketplace = AF.detectMarketplace(urlInput.value);
       if (!marketplace) {
@@ -469,7 +478,18 @@
         return;
       }
       const account = accounts[marketplace];
-      const out = AF.convert(urlInput.value, marketplace, account && account.identifier);
+      let out;
+      if (marketplace === 'shopee') {
+        // A Shopee converte pela API oficial, no servidor (usa seu App ID + Secret guardados lá)
+        result.innerHTML = '<p class="view-intro" style="margin-top:1rem"><span class="spinner" aria-hidden="true"></span> Gerando link na Shopee…</p>';
+        try {
+          out = {ok: true, url: (await server('/shopee/convert', {body: {store_id: state.storeId, url: urlInput.value.trim()}})).url};
+        } catch (error) {
+          out = {ok: false, reason: error.message};
+        }
+      } else {
+        out = AF.convert(urlInput.value, marketplace, account && account.identifier);
+      }
       if (!out.ok) {
         result.innerHTML = `<div class="notice" style="margin-top:1rem"><i class="fas fa-circle-info" aria-hidden="true"></i><div>${esc(out.reason)}
           ${!account ? ' <a href="#/lojas" style="color:var(--brand)">Cadastrar agora →</a>' : ''}</div></div>`;
@@ -554,7 +574,7 @@
           toast('Crie um modelo de mensagem primeiro.', 'error');
           return;
         }
-        openSendModal(p, AF.renderTemplate(template.body, p));
+        openSendModal([{product: p, text: AF.renderTemplate(template.body, p)}]);
       } else if (btn.dataset.act === 'msg') {
         if (!template) {
           toast('Crie um modelo de mensagem primeiro.', 'error');
@@ -673,6 +693,19 @@
   async function renderAccounts() {
     const accounts = await accountsMap();
     const store = state.stores.find(s => s.id === state.storeId);
+    // Credenciais guardadas no servidor (só status, nunca o segredo)
+    let creds = {};
+    if (!api.demo && SERVER_URL) {
+      try {
+        creds = (await server(`/credentials?store_id=${encodeURIComponent(state.storeId)}`, {method: 'GET'})).credentials;
+      } catch {
+        creds = {};
+      }
+    }
+    // Contas que dependem do servidor só contam como conectadas com a credencial salva lá
+    Object.keys(AF.MARKETPLACES).forEach(k => {
+      if (AF.MARKETPLACES[k].server && !creds[k]) delete accounts[k];
+    });
 
     view.innerHTML = `${demoNotice()}
       <section class="panel">
@@ -703,12 +736,21 @@
             <span class="mkt-badge" style="background:${m.color}">${esc(m.label.charAt(0))}</span>
             <div>
               <strong>${esc(m.label)}</strong> <span class="program">${esc(m.program)}</span>
+              ${m.server ? `
+              <form data-secret="${key}" novalidate autocomplete="off">
+                <input class="input" name="app_id" placeholder="App ID: ${esc(m.placeholder)}" aria-label="App ID"
+                  value="${esc(creds[key] ? creds[key].appId : '')}" maxlength="30" inputmode="numeric">
+                <input class="input" name="secret" type="password" autocomplete="new-password" maxlength="200" aria-label="Secret"
+                  placeholder="${creds[key] ? 'Secret salvo (digite só para trocar)' : 'Secret'}">
+                <button class="btn btn-sm" type="submit">${creds[key] ? 'Atualizar' : 'Conectar'}</button>
+                ${creds[key] ? '<button class="btn btn-danger btn-sm" type="button" data-unlink="1">Remover</button>' : ''}
+              </form>` : `
               <form data-mkt="${key}" novalidate>
                 <input class="input" name="identifier" placeholder="${esc(m.placeholder)}" aria-label="${esc(m.field)}"
                   value="${esc(acc ? acc.identifier : '')}" maxlength="200">
                 <button class="btn btn-sm" type="submit">Salvar</button>
                 ${acc ? `<button class="btn btn-danger btn-sm" type="button" data-remove="${esc(acc.id)}">Remover</button>` : ''}
-              </form>
+              </form>`}
               <p class="help">${esc(m.field)}. ${m.help}</p>
               <details class="howto"${acc ? '' : ' open'}>
                 <summary><i class="fas fa-circle-question" aria-hidden="true"></i> Passo a passo: onde conseguir no site ${['magalu', 'mercadolivre'].includes(key) ? 'do' : 'da'} ${esc(m.label)}</summary>
@@ -723,6 +765,54 @@
           </div>`;
         }).join('')}
       </section>`;
+
+    // Contas com segredo (ex.: Shopee): vão para o servidor, que testa e guarda criptografado
+    view.querySelectorAll('form[data-secret]').forEach(form => {
+      const key = form.dataset.secret;
+      form.addEventListener('submit', async event => {
+        event.preventDefault();
+        const appId = AF.normalizeIdentifier(key, form.app_id.value);
+        const secret = form.secret.value.trim();
+        form.app_id.value = appId;
+        if (!AF.MARKETPLACES[key].pattern.test(appId)) {
+          toast('App ID inválido: são só números.', 'error');
+          form.app_id.focus();
+          return;
+        }
+        if (!secret) {
+          toast('Cole o Secret para conectar.', 'error');
+          form.secret.focus();
+          return;
+        }
+        const btn = form.querySelector('button[type=submit]');
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Testando…';
+        try {
+          await server(`/credentials/${key}`, {body: {store_id: state.storeId, app_id: appId, secret}});
+          form.secret.value = '';
+          toast(`${AF.MARKETPLACES[key].label} conectada!`);
+          renderAccounts();
+        } catch (error) {
+          form.secret.value = '';
+          toast(error.message, 'error');
+          btn.disabled = false;
+          btn.textContent = 'Conectar';
+        }
+      });
+      const unlink = form.querySelector('[data-unlink]');
+      if (unlink) {
+        unlink.addEventListener('click', async () => {
+          if (!confirm(`Remover a conexão com a ${AF.MARKETPLACES[key].label}? O Secret será apagado do servidor.`)) return;
+          try {
+            await server(`/credentials/${key}/delete`, {body: {store_id: state.storeId}});
+            toast('Conexão removida.');
+          } catch (error) {
+            toast(error.message, 'error');
+          }
+          renderAccounts();
+        });
+      }
+    });
 
     view.querySelectorAll('form[data-mkt]').forEach(form => {
       form.addEventListener('submit', async event => {
@@ -968,21 +1058,25 @@
   }
 
   // ───────────────────────── Enviar oferta agora ─────────────────────────
-  async function openSendModal(product, text) {
+  // items: [{product, text}] — envia cada oferta, em sequência, para os grupos escolhidos
+  async function openSendModal(items) {
     const modal = $('send-modal');
     if (api.demo || !SERVER_URL) {
       toast('O envio precisa do Supabase e do servidor configurados.', 'error');
       return;
     }
     const groups = (await api.list('destinations', {store_id: state.storeId, channel: 'whatsapp', active: true}, 'name', true));
+    const first = items[0];
+    const many = items.length > 1;
 
     modal.innerHTML = `
       <form method="dialog" class="modal-body" id="send-form">
         <header class="modal-head">
-          <h2 id="send-title">Enviar oferta agora</h2>
+          <h2 id="send-title">${many ? `Enviar ${items.length} ofertas agora` : 'Enviar oferta agora'}</h2>
           <button class="icon-btn" value="cancel" aria-label="Fechar"><i class="fas fa-xmark" aria-hidden="true"></i></button>
         </header>
-        <div class="wa-preview"><div class="wa-bubble">${product.image_url ? '<i class="fas fa-image" aria-hidden="true"></i> <em>[imagem do produto]</em>\n' : ''}${waFormat(text)}</div></div>
+        ${many ? `<p class="modal-msg" style="display:block">Prévia da 1ª oferta. As outras seguem o mesmo modelo, com uma pausa entre cada envio.</p>` : ''}
+        <div class="wa-preview"><div class="wa-bubble">${first.product.image_url ? '<i class="fas fa-image" aria-hidden="true"></i> <em>[imagem do produto]</em>\n' : ''}${waFormat(first.text)}</div></div>
         ${groups.length ? `
           <fieldset class="send-groups">
             <legend>Grupos (${groups.length})</legend>
@@ -1011,20 +1105,450 @@
         return;
       }
       btn.disabled = true;
-      $('send-msg').textContent = `Enviando para ${ids.length} grupo${ids.length > 1 ? 's' : ''}… (há uma pausa de alguns segundos entre grupos)`;
+      let ok = 0;
+      let total = 0;
+      const problems = [];
+      for (const [index, item] of items.entries()) {
+        $('send-msg').textContent = `Enviando oferta ${index + 1} de ${items.length} para ${ids.length} grupo${ids.length > 1 ? 's' : ''}… (há uma pausa de alguns segundos entre grupos)`;
+        try {
+          const out = await server('/send', {
+            body: {destination_ids: ids, text: item.text, image_url: item.product.image_url || null, product_id: item.product.id || null}
+          });
+          total += out.results.length;
+          ok += out.results.filter(r => r.status === 'sent').length;
+          if (out.imageError) problems.push(`Imagem não usada (${item.product.title || 'oferta'}): ${out.imageError}`);
+          out.results.filter(r => r.status !== 'sent').forEach(f => problems.push(`${f.name}: ${f.error}`));
+        } catch (error) {
+          problems.push(error.message);
+          break;
+        }
+      }
+      $('send-msg').innerHTML = `<strong>${ok} de ${total} mensagens enviadas.</strong>` +
+        problems.slice(0, 8).map(p => `<br>✗ ${esc(p)}`).join('');
+      btn.hidden = true;
+    });
+  }
+
+  // ───────────────────────── Buscar produtos ─────────────────────────
+  const SEARCH_TABS = [
+    {key: 'shopee', label: 'Shopee'},
+    {key: 'mercadolivre', label: 'Mercado Livre'},
+    {key: 'amazon', label: 'Amazon'},
+    {key: 'magalu', label: 'Magalu'}
+  ];
+  const searchState = {tab: 'shopee', keyword: '', sort: 'relevancia', page: 1, items: [], hasNext: false, selected: new Set()};
+
+  const pct = rate => {
+    if (rate == null || isNaN(rate)) return '';
+    const n = Number(rate) <= 1 ? Number(rate) * 100 : Number(rate);
+    return n.toLocaleString('pt-BR', {maximumFractionDigits: 1}) + '%';
+  };
+
+  async function renderSearch() {
+    try {
+      searchState.tab = sessionStorage.getItem('ofertiva_search_tab') || searchState.tab;
+    } catch {
+      // ignora
+    }
+
+    view.innerHTML = `
+      <section class="panel search-head">
+        <div class="search-title">
+          <span class="search-icon"><i class="fas fa-magnifying-glass" aria-hidden="true"></i></span>
+          <div><h2>Buscar produtos</h2><p>Encontre ofertas nos marketplaces e envie para os seus grupos.</p></div>
+        </div>
+        <div class="tabs" role="tablist" aria-label="Marketplace">
+          ${SEARCH_TABS.map(t => `<button type="button" role="tab" class="tab" data-tab="${t.key}"
+            aria-selected="${t.key === searchState.tab}"><span class="tab-dot" style="background:${AF.MARKETPLACES[t.key].color}"></span>${esc(t.label)}</button>`).join('')}
+        </div>
+      </section>
+      <div id="search-body"></div>`;
+
+    view.querySelector('.tabs').addEventListener('click', event => {
+      const tab = event.target.closest('[data-tab]');
+      if (!tab || tab.dataset.tab === searchState.tab) return;
+      searchState.tab = tab.dataset.tab;
       try {
-        const out = await server('/send', {
-          body: {destination_ids: ids, text, image_url: product.image_url || null, product_id: product.id}
+        sessionStorage.setItem('ofertiva_search_tab', searchState.tab);
+      } catch {
+        // ignora
+      }
+      view.querySelectorAll('[data-tab]').forEach(t => t.setAttribute('aria-selected', String(t === tab)));
+      renderSearchBody();
+    });
+
+    await renderSearchBody();
+  }
+
+  async function renderSearchBody() {
+    const body = $('search-body');
+    const tab = searchState.tab;
+
+    if (tab !== 'shopee') {
+      const info = {
+        mercadolivre: {
+          icon: 'fas fa-code',
+          title: 'Busca do Mercado Livre: em breve',
+          text: 'O Mercado Livre passou a exigir um aplicativo de desenvolvedor para buscar produtos. Assim que ele estiver configurado, a busca aparece aqui.'
+        },
+        amazon: {
+          icon: 'fas fa-puzzle-piece',
+          title: 'Busca da Amazon: pela extensão do Chrome',
+          text: 'A Amazon bloqueia buscas feitas por servidores. A extensão da Ofertiva (em breve) captura os produtos enquanto você navega na Amazon.'
+        },
+        magalu: {
+          icon: 'fas fa-puzzle-piece',
+          title: 'Busca do Magalu: pela extensão do Chrome',
+          text: 'O Magalu bloqueia buscas feitas por servidores. A extensão da Ofertiva (em breve) captura os produtos enquanto você navega no site.'
+        }
+      }[tab];
+      body.innerHTML = `
+        <div class="soon">
+          <i class="${info.icon}" aria-hidden="true"></i>
+          <h2>${esc(info.title)}</h2>
+          <p>${esc(info.text)}</p>
+          ${tab !== 'mercadolivre' ? '<p style="margin-top:.8rem">Enquanto isso, cole o link do produto no <strong>Conversor de links</strong>: ele já gera o seu link de afiliado.</p>' : ''}
+          <div class="form-actions" style="justify-content:center"><a class="btn" href="#/conversor"><i class="fas fa-link" aria-hidden="true"></i> Abrir o conversor</a></div>
+        </div>`;
+      return;
+    }
+
+    if (api.demo || !SERVER_URL) {
+      body.innerHTML = `<div class="notice"><i class="fas fa-plug" aria-hidden="true"></i><div>A busca precisa do Supabase e do servidor configurados.</div></div>`;
+      return;
+    }
+
+    body.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Verificando sua conta Shopee…</p>';
+    let creds = {};
+    try {
+      creds = (await server(`/credentials?store_id=${encodeURIComponent(state.storeId)}`, {method: 'GET'})).credentials;
+    } catch (error) {
+      body.innerHTML = `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(error.message)}</div></div>`;
+      return;
+    }
+    if (!creds.shopee) {
+      body.innerHTML = `
+        <div class="soon">
+          <i class="fas fa-key" aria-hidden="true"></i>
+          <h2>Conecte sua conta Shopee</h2>
+          <p>A busca usa a API oficial de afiliados da Shopee. Cadastre o <strong>App ID</strong> e o <strong>Secret</strong> uma vez e os produtos já chegam com o seu link de afiliado.</p>
+          <div class="form-actions" style="justify-content:center"><a class="btn" href="#/lojas"><i class="fas fa-store" aria-hidden="true"></i> Ir para Contas de afiliado</a></div>
+        </div>`;
+      return;
+    }
+
+    body.innerHTML = `
+      <form class="panel search-form" id="search-form" role="search">
+        <div class="field grow">
+          <label for="search-q">Produto</label>
+          <input class="input" id="search-q" type="search" maxlength="100" placeholder="Ex.: fone bluetooth, air fryer, tênis…" value="${esc(searchState.keyword)}" required>
+        </div>
+        <div class="field">
+          <label for="search-sort">Ordenar por</label>
+          <select class="select" id="search-sort">
+            ${[['relevancia', 'Relevância'], ['vendidos', 'Mais vendidos'], ['comissao', 'Maior comissão'], ['menor_preco', 'Menor preço'], ['maior_preco', 'Maior preço']]
+              .map(([v, l]) => `<option value="${v}"${v === searchState.sort ? ' selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </div>
+        <button class="btn" type="submit"><i class="fas fa-magnifying-glass" aria-hidden="true"></i> Buscar</button>
+      </form>
+      <div class="panel select-bar" id="select-bar">
+        <label class="select-all"><input type="checkbox" id="sel-all"> <span><strong>Selecionar produtos</strong><small id="sel-count"></small></span></label>
+        <div class="select-actions">
+          <button class="btn btn-outline btn-sm" type="button" id="act-save"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Salvar nas ofertas</button>
+          <button class="btn btn-sm" type="button" id="act-send"><i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar agora</button>
+        </div>
+      </div>
+      <div class="product-grid" id="product-grid"></div>
+      <div class="form-actions" style="justify-content:center"><button class="btn btn-outline" type="button" id="load-more" hidden>Carregar mais</button></div>`;
+
+    const grid = $('product-grid');
+
+    const updateBar = () => {
+      const n = searchState.selected.size;
+      $('sel-count').textContent = `${n} de ${searchState.items.length} selecionados`;
+      $('sel-all').checked = n > 0 && n === searchState.items.length;
+      $('sel-all').indeterminate = n > 0 && n < searchState.items.length;
+      $('act-save').disabled = $('act-send').disabled = n === 0;
+      $('select-bar').hidden = searchState.items.length === 0;
+      $('load-more').hidden = !searchState.hasNext;
+    };
+
+    const cardHtml = (p, i) => `
+      <article class="pcard${searchState.selected.has(i) ? ' is-selected' : ''}" data-i="${i}">
+        <label class="pcard-check"><input type="checkbox" data-sel="${i}"${searchState.selected.has(i) ? ' checked' : ''} aria-label="Selecionar ${esc(p.title)}"></label>
+        ${p.discount_pct ? `<span class="pcard-off">-${esc(p.discount_pct)}%</span>` : ''}
+        <div class="pcard-img">${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}</div>
+        <div class="pcard-body">
+          <h3 title="${esc(p.title)}">${esc(p.title)}</h3>
+          <p class="pcard-price">${p.old_price ? `<s>${esc(AF.brl(p.old_price))}</s>` : ''}<strong>${esc(AF.brl(p.price))}</strong></p>
+          <p class="pcard-meta">
+            ${p.commission_rate != null ? `<span class="tag tag-ok">Comissão ${esc(pct(p.commission_rate))}</span>` : ''}
+            ${p.sales ? `<span>${esc(Number(p.sales).toLocaleString('pt-BR'))} vendidos</span>` : ''}
+          </p>
+          ${p.shop_name ? `<p class="pcard-shop"><i class="fas fa-store" aria-hidden="true"></i> ${esc(p.shop_name)}</p>` : ''}
+        </div>
+        <div class="pcard-actions">
+          <button class="icon-btn" type="button" data-copy="${i}" aria-label="Copiar link de afiliado"><i class="fas fa-copy" aria-hidden="true"></i></button>
+          <a class="icon-btn" href="${esc(p.affiliate_url || p.original_url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir produto"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+        </div>
+      </article>`;
+
+    const drawGrid = () => {
+      grid.innerHTML = searchState.items.length
+        ? searchState.items.map(cardHtml).join('')
+        : (searchState.keyword ? '<div class="empty"><i class="fas fa-box-open" aria-hidden="true"></i>Nenhum produto encontrado.</div>' : '');
+      updateBar();
+    };
+
+    const runSearch = async append => {
+      const btn = $('search-form').querySelector('button[type=submit]');
+      btn.disabled = true;
+      if (!append) grid.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Buscando na Shopee…</p>';
+      try {
+        const out = await server('/shopee/search', {
+          body: {store_id: state.storeId, keyword: searchState.keyword, sort: searchState.sort, page: searchState.page}
         });
-        const ok = out.results.filter(r => r.status === 'sent').length;
-        const failed = out.results.filter(r => r.status !== 'sent');
-        $('send-msg').innerHTML = `<strong>${ok} de ${out.results.length} enviados.</strong>` +
-          (out.imageError ? `<br>A imagem não foi usada: ${esc(out.imageError)}` : '') +
-          failed.map(f => `<br>✗ ${esc(f.name)}: ${esc(f.error)}`).join('');
-        btn.hidden = true;
+        searchState.items = append ? searchState.items.concat(out.items) : out.items;
+        searchState.hasNext = out.hasNextPage;
+        if (!append) searchState.selected.clear();
+        drawGrid();
       } catch (error) {
-        $('send-msg').textContent = error.message;
-        btn.disabled = false;
+        if (!append) grid.innerHTML = `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(error.message)}</div></div>`;
+        else toast(error.message, 'error');
+      }
+      btn.disabled = false;
+    };
+
+    $('search-form').addEventListener('submit', event => {
+      event.preventDefault();
+      searchState.keyword = $('search-q').value.trim();
+      searchState.sort = $('search-sort').value;
+      searchState.page = 1;
+      if (searchState.keyword) runSearch(false);
+    });
+
+    $('load-more').addEventListener('click', () => {
+      searchState.page += 1;
+      runSearch(true);
+    });
+
+    grid.addEventListener('change', event => {
+      const box = event.target.closest('[data-sel]');
+      if (!box) return;
+      const i = Number(box.dataset.sel);
+      box.checked ? searchState.selected.add(i) : searchState.selected.delete(i);
+      box.closest('.pcard').classList.toggle('is-selected', box.checked);
+      updateBar();
+    });
+
+    grid.addEventListener('click', event => {
+      const c = event.target.closest('[data-copy]');
+      if (c) {
+        const p = searchState.items[Number(c.dataset.copy)];
+        copy(p.affiliate_url || p.original_url);
+      }
+    });
+
+    $('sel-all').addEventListener('change', event => {
+      searchState.selected = event.target.checked ? new Set(searchState.items.map((_, i) => i)) : new Set();
+      drawGrid();
+    });
+
+    const saveSelected = async () => {
+      const chosen = [...searchState.selected].sort((a, b) => a - b).map(i => searchState.items[i]);
+      const saved = [];
+      for (const p of chosen) {
+        saved.push(await api.insert('products', {
+          store_id: state.storeId,
+          marketplace: 'shopee',
+          source: 'busca',
+          external_id: p.external_id,
+          original_url: p.original_url,
+          affiliate_url: p.affiliate_url,
+          title: p.title,
+          image_url: p.image_url,
+          price: p.price,
+          old_price: p.old_price,
+          discount_pct: p.discount_pct,
+          commission_rate: p.commission_rate != null ? (Number(p.commission_rate) > 1 ? Number(p.commission_rate) / 100 : Number(p.commission_rate)) : null,
+          sales: p.sales,
+          shop_name: p.shop_name
+        }));
+      }
+      return saved;
+    };
+
+    $('act-save').addEventListener('click', async event => {
+      event.currentTarget.disabled = true;
+      try {
+        const saved = await saveSelected();
+        toast(`${saved.length} oferta${saved.length > 1 ? 's' : ''} salva${saved.length > 1 ? 's' : ''}!`);
+        searchState.selected.clear();
+        drawGrid();
+      } catch (error) {
+        toast('Erro ao salvar: ' + (error.message || ''), 'error');
+        updateBar();
+      }
+    });
+
+    $('act-send').addEventListener('click', async event => {
+      const template = await defaultTemplate();
+      if (!template) {
+        toast('Crie um modelo de mensagem primeiro.', 'error');
+        return;
+      }
+      event.currentTarget.disabled = true;
+      try {
+        const saved = await saveSelected();
+        searchState.selected.clear();
+        drawGrid();
+        openSendModal(saved.map(p => ({product: p, text: AF.renderTemplate(template.body, p)})));
+      } catch (error) {
+        toast('Erro: ' + (error.message || ''), 'error');
+        updateBar();
+      }
+    });
+
+    drawGrid();
+  }
+
+  // ───────────────────────── Cupons ─────────────────────────
+  function couponText(c) {
+    const store = AF.MARKETPLACES[c.marketplace].label;
+    const lines = [
+      `🎟️ *CUPOM ${store.toUpperCase()}*`,
+      c.title ? `${c.title}` : '',
+      '',
+      `Código: *${c.code}*`,
+      c.discount ? `💸 ${c.discount}` : '',
+      c.min_purchase ? `🛒 Compra mínima: ${AF.brl(c.min_purchase)}` : '',
+      c.expires_at ? `⏰ Válido até ${new Date(c.expires_at + 'T12:00:00').toLocaleDateString('pt-BR')}` : '',
+      c.url ? `\n👉 ${c.url}` : ''
+    ];
+    return lines.filter((l, i) => l !== '' || i === 2).join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  async function renderCoupons(editId) {
+    const coupons = await api.list('coupons', {store_id: state.storeId});
+    const editing = coupons.find(c => c.id === editId) || null;
+    const today = new Date().toISOString().slice(0, 10);
+
+    view.innerHTML = `${demoNotice()}
+      <div class="two-col">
+        <section class="panel">
+          <h2>${editing ? 'Editar cupom' : 'Novo cupom'}</h2>
+          <p>Cadastre os cupons das lojas e envie para os seus grupos com um clique.</p>
+          <form id="coupon-form" class="form-grid" novalidate>
+            <div class="field"><label for="cp-mkt">Loja</label>
+              <select class="select" id="cp-mkt">${Object.entries(AF.MARKETPLACES).map(([k, m]) =>
+                `<option value="${k}"${editing && editing.marketplace === k ? ' selected' : ''}>${esc(m.label)}</option>`).join('')}</select></div>
+            <div class="field"><label for="cp-code">Código do cupom</label>
+              <input class="input" id="cp-code" maxlength="60" required placeholder="EX.: OFERTA10" value="${esc(editing ? editing.code : '')}" style="text-transform:uppercase"></div>
+            <div class="field full"><label for="cp-title">Descrição</label>
+              <input class="input" id="cp-title" maxlength="120" placeholder="Ex.: Cupom para toda a loja de eletrônicos" value="${esc(editing ? editing.title || '' : '')}"></div>
+            <div class="field"><label for="cp-disc">Desconto</label>
+              <input class="input" id="cp-disc" maxlength="60" placeholder="Ex.: 10% OFF ou R$ 20 OFF" value="${esc(editing ? editing.discount || '' : '')}"></div>
+            <div class="field"><label for="cp-min">Compra mínima (R$)</label>
+              <input class="input" id="cp-min" inputmode="decimal" placeholder="Opcional" value="${editing && editing.min_purchase ? esc(String(editing.min_purchase).replace('.', ',')) : ''}"></div>
+            <div class="field"><label for="cp-exp">Válido até</label>
+              <input class="input" id="cp-exp" type="date" min="${today}" value="${esc(editing ? editing.expires_at || '' : '')}"></div>
+            <div class="field"><label for="cp-url">Link (opcional)</label>
+              <input class="input" id="cp-url" type="url" placeholder="https://…" value="${esc(editing ? editing.url || '' : '')}"></div>
+            <div class="form-actions full">
+              <button class="btn" type="submit"><i class="fas fa-floppy-disk" aria-hidden="true"></i> ${editing ? 'Salvar alterações' : 'Adicionar cupom'}</button>
+              ${editing ? '<button class="btn btn-outline" type="button" id="cp-cancel">Cancelar</button>' : ''}
+            </div>
+          </form>
+        </section>
+        <section class="panel">
+          <h2>Prévia da mensagem</h2>
+          <p>Como o cupom aparece no grupo.</p>
+          <div class="wa-preview"><div class="wa-bubble" id="cp-preview"></div></div>
+        </section>
+      </div>
+
+      <section class="panel">
+        <h2>Seus cupons (${coupons.length})</h2>
+        ${coupons.length ? `<div class="item-list">${coupons.map(c => {
+          const expired = c.expires_at && c.expires_at < today;
+          return `
+          <article class="item no-thumb${expired || !c.active ? ' is-muted' : ''}">
+            <div style="min-width:0">
+              <h3><span class="tag tag-off">${esc(AF.MARKETPLACES[c.marketplace].label)}</span> <code class="coupon-code">${esc(c.code)}</code>
+                ${expired ? '<span class="tag tag-soon">Vencido</span>' : ''}</h3>
+              <p>${esc([c.discount, c.title].filter(Boolean).join(' · ') || 'Sem descrição')}
+                ${c.expires_at ? ` · até ${esc(new Date(c.expires_at + 'T12:00:00').toLocaleDateString('pt-BR'))}` : ''}</p>
+            </div>
+            <div class="actions">
+              <button class="btn btn-sm" type="button" data-cact="send" data-id="${esc(c.id)}"><i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar</button>
+              <button class="icon-btn" type="button" data-cact="copy" data-id="${esc(c.id)}" aria-label="Copiar código"><i class="fas fa-copy" aria-hidden="true"></i></button>
+              <button class="icon-btn" type="button" data-cact="edit" data-id="${esc(c.id)}" aria-label="Editar"><i class="fas fa-pen" aria-hidden="true"></i></button>
+              <button class="icon-btn danger" type="button" data-cact="del" data-id="${esc(c.id)}" aria-label="Excluir"><i class="fas fa-trash" aria-hidden="true"></i></button>
+            </div>
+          </article>`;
+        }).join('')}</div>` : '<div class="empty"><i class="fas fa-ticket" aria-hidden="true"></i>Nenhum cupom cadastrado ainda.</div>'}
+      </section>`;
+
+    const read = () => ({
+      store_id: state.storeId,
+      marketplace: $('cp-mkt').value,
+      code: $('cp-code').value.trim().toUpperCase(),
+      title: $('cp-title').value.trim() || null,
+      discount: $('cp-disc').value.trim() || null,
+      min_purchase: toNumber($('cp-min').value),
+      expires_at: $('cp-exp').value || null,
+      url: $('cp-url').value.trim() || null
+    });
+    const preview = () => {
+      const c = read();
+      $('cp-preview').innerHTML = waFormat(couponText({...c, code: c.code || 'SEUCUPOM'}));
+    };
+    preview();
+    $('coupon-form').addEventListener('input', preview);
+
+    $('coupon-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const c = read();
+      if (!c.code) {
+        toast('Informe o código do cupom.', 'error');
+        $('cp-code').focus();
+        return;
+      }
+      if (c.url && !/^https:\/\//i.test(c.url)) {
+        toast('O link precisa começar com https://', 'error');
+        return;
+      }
+      try {
+        if (editing) {
+          const {store_id: _s, ...patch} = c;
+          await api.update('coupons', editing.id, patch);
+        } else {
+          await api.insert('coupons', c);
+        }
+        toast(editing ? 'Cupom atualizado!' : 'Cupom adicionado!');
+        renderCoupons();
+      } catch (error) {
+        toast('Erro ao salvar: ' + (error.message || ''), 'error');
+      }
+    });
+
+    const cancel = $('cp-cancel');
+    if (cancel) cancel.addEventListener('click', () => renderCoupons());
+
+    const list = view.querySelector('.item-list');
+    if (!list) return;
+    list.addEventListener('click', async event => {
+      const b = event.target.closest('[data-cact]');
+      if (!b) return;
+      const c = coupons.find(x => x.id === b.dataset.id);
+      if (b.dataset.cact === 'copy') copy(c.code);
+      if (b.dataset.cact === 'edit') renderCoupons(c.id);
+      if (b.dataset.cact === 'send') openSendModal([{product: {id: null, image_url: null, title: c.code}, text: couponText(c)}]);
+      if (b.dataset.cact === 'del' && confirm(`Excluir o cupom ${c.code}?`)) {
+        await api.remove('coupons', c.id);
+        toast('Cupom excluído.');
+        renderCoupons();
       }
     });
   }
@@ -1042,6 +1566,24 @@
       title: 'Campanhas com fila e horários',
       text: 'Escolha os grupos, os dias, a janela de horário e o intervalo entre mensagens. As ofertas da fila saem sozinhas.',
       items: ['Destinos por campanha', 'Dias e janela de publicação', 'Intervalo entre mensagens']
+    },
+    landing: {
+      icon: 'fas fa-window-maximize', phase: 'Em breve',
+      title: 'Landing pages para captar membros',
+      text: 'Páginas com a sua identidade para apresentar o grupo, medir visitas e levar o visitante para o WhatsApp.',
+      items: ['Página com seu nome e cores', 'Link que encontra grupo com vaga', 'Pixel e métricas de visita']
+    },
+    'bot-nicho': {
+      icon: 'fas fa-robot', phase: 'Em breve',
+      title: 'Bot por nicho',
+      text: 'Escolha categorias e lojas e o bot busca ofertas sozinho, monta a mensagem e coloca na fila dos grupos daquele nicho.',
+      items: ['Categorias e faixa de preço', 'Comissão mínima', 'Envio automático na fila']
+    },
+    espelhamento: {
+      icon: 'fas fa-clone', phase: 'Em breve',
+      title: 'Espelhamento de grupos',
+      text: 'Monitore um grupo de ofertas de origem e repasse as ofertas para os seus grupos já com os seus links de afiliado.',
+      items: ['Grupo de origem', 'Lojas aceitas', 'Conversão automática do link']
     },
     relatorios: {
       icon: 'fas fa-chart-line', phase: 'Fase 5',

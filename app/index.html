@@ -38,15 +38,37 @@
       <select id="store-select" aria-label="Loja ativa"></select>
     </label>
 
-    <nav class="side-nav">
+    <nav class="side-nav" aria-label="Menu do painel">
       <a href="#/inicio" data-route="inicio"><i class="fas fa-house" aria-hidden="true"></i> Início</a>
-      <a href="#/conversor" data-route="conversor"><i class="fas fa-link" aria-hidden="true"></i> Conversor de links</a>
-      <a href="#/ofertas" data-route="ofertas"><i class="fas fa-tags" aria-hidden="true"></i> Ofertas</a>
-      <a href="#/modelos" data-route="modelos"><i class="fas fa-message" aria-hidden="true"></i> Modelos</a>
-      <a href="#/campanhas" data-route="campanhas"><i class="fas fa-calendar-check" aria-hidden="true"></i> Campanhas</a>
-      <a href="#/whatsapp" data-route="whatsapp"><i class="fab fa-whatsapp" aria-hidden="true"></i> WhatsApp</a>
-      <a href="#/lojas" data-route="lojas"><i class="fas fa-store" aria-hidden="true"></i> Contas de afiliado</a>
+
+      <details class="nav-group" data-group="produtos" open>
+        <summary><i class="fas fa-cart-shopping" aria-hidden="true"></i> Produtos e conteúdo</summary>
+        <a href="#/buscar" data-route="buscar">Buscar produtos</a>
+        <a href="#/conversor" data-route="conversor">Converter links</a>
+        <a href="#/ofertas" data-route="ofertas">Ofertas salvas</a>
+        <a href="#/cupons" data-route="cupons">Cupons</a>
+        <a href="#/landing" data-route="landing">Landing pages <span class="soon-dot">em breve</span></a>
+      </details>
+
+      <details class="nav-group" data-group="divulgacao">
+        <summary><i class="fas fa-paper-plane" aria-hidden="true"></i> Divulgação</summary>
+        <a href="#/whatsapp" data-route="whatsapp">WhatsApp e grupos</a>
+        <a href="#/modelos" data-route="modelos">Modelos de mensagem</a>
+        <a href="#/campanhas" data-route="campanhas">Campanhas <span class="soon-dot">em breve</span></a>
+      </details>
+
+      <details class="nav-group" data-group="automacoes">
+        <summary><i class="fas fa-bolt" aria-hidden="true"></i> Automações</summary>
+        <a href="#/bot-nicho" data-route="bot-nicho">Bot por nicho <span class="soon-dot">em breve</span></a>
+        <a href="#/espelhamento" data-route="espelhamento">Espelhamento de grupos <span class="soon-dot">em breve</span></a>
+      </details>
+
       <a href="#/relatorios" data-route="relatorios"><i class="fas fa-chart-line" aria-hidden="true"></i> Relatórios</a>
+
+      <details class="nav-group" data-group="config">
+        <summary><i class="fas fa-gear" aria-hidden="true"></i> Configurações</summary>
+        <a href="#/lojas" data-route="lojas">Contas de afiliado</a>
+      </details>
     </nav>
 
     <div class="sidebar-foot">
