@@ -329,7 +329,7 @@
     espelhamento: {title: 'Espelhamento de grupos', render: renderMirrors},
     lojas: {title: 'Contas de afiliado', render: renderAccounts},
     extensao: {title: 'Extensão do Chrome', render: renderExtension},
-    relatorios: {title: 'Relatórios', render: () => renderSoon('relatorios')}
+    relatorios: {title: 'Relatórios', render: renderReports}
   };
 
   async function route() {
@@ -2321,6 +2321,237 @@
     });
   }
 
+  // ───────────────────────── Relatórios ─────────────────────────
+  const fmtInt = n => Number(n || 0).toLocaleString('pt-BR');
+  const SOURCE_LABEL = {campanha: 'Campanhas', espelho: 'Espelhamento', manual: 'Envio manual'};
+  let reportDays = 30;
+
+  // Gráfico de colunas de uma série (SVG desenhado na largura real do painel): barras finas com topo
+  // arredondado, grade discreta, dica ao passar o mouse/tocar e tabela com os mesmos números
+  const charts = new Map(); // id → {rows, label, height}
+
+  function columnChart({id, rows, label, height = 180}) {
+    charts.set(id, {rows, label, height});
+    return `
+      <div class="chart" id="${id}" style="height:${height}px"><div class="chart-tip" role="status" hidden></div></div>
+      <details class="chart-table"><summary>Ver tabela</summary>
+        <table><thead><tr><th>${esc(rows.tableHead || 'Período')}</th><th>${esc(label)}</th></tr></thead>
+        <tbody>${rows.map(r => `<tr><td>${esc(r.label)}</td><td>${esc(r.tip || fmtInt(r.value))}</td></tr>`).join('')}</tbody></table>
+      </details>`;
+  }
+
+  function niceStep(max) {
+    if (max <= 4) return 1;
+    const raw = max / 4;
+    const pow = Math.pow(10, Math.floor(Math.log10(raw)));
+    const m = raw / pow;
+    return (m <= 1 ? 1 : m <= 2 ? 2 : m <= 5 ? 5 : 10) * pow;
+  }
+
+  function drawChart(id) {
+    const box = $(id);
+    const spec = charts.get(id);
+    if (!box || !spec) return;
+    const {rows, label, height: H} = spec;
+    const W = Math.max(260, box.clientWidth);
+    const pad = {top: 10, right: 4, bottom: 22, left: 30};
+    const innerW = W - pad.left - pad.right;
+    const innerH = H - pad.top - pad.bottom;
+    const max = Math.max(0, ...rows.map(r => r.value));
+    const step = niceStep(max);
+    const top = Math.max(step, Math.ceil(max / step) * step);
+    const ticks = [];
+    for (let v = 0; v <= top; v += step) ticks.push(v);
+    const band = innerW / rows.length;
+    const barW = Math.min(24, Math.max(2, band - 2)); // 2px de ar entre colunas vizinhas
+    const y = v => pad.top + innerH - (v / top) * innerH;
+    const base = pad.top + innerH;
+    const every = Math.max(1, Math.ceil(rows.length / Math.floor(innerW / 44))); // rótulos do eixo sem encavalar
+    const bars = rows.map((r, i) => {
+      const x = pad.left + i * band + (band - barW) / 2;
+      const h = (r.value / top) * innerH;
+      const rad = Math.min(4, h, barW / 2);
+      const yt = base - h;
+      const path = h > 0
+        ? `M${x},${base}V${yt + rad}Q${x},${yt} ${x + rad},${yt}H${x + barW - rad}Q${x + barW},${yt} ${x + barW},${yt + rad}V${base}Z` : '';
+      return `<g class="col" data-i="${i}">
+        <rect class="hit" x="${pad.left + i * band}" y="${pad.top}" width="${band}" height="${innerH}"></rect>
+        ${path ? `<path class="bar" d="${path}"></path>` : ''}
+        ${i % every === 0 ? `<text class="axis-x" x="${pad.left + i * band + band / 2}" y="${H - 6}">${esc(r.short || r.label)}</text>` : ''}
+      </g>`;
+    }).join('');
+    const old = box.querySelector('svg');
+    if (old) old.remove();
+    box.insertAdjacentHTML('afterbegin', `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(label)}: gráfico de colunas, os números estão em Ver tabela">
+      ${ticks.map(v => `<line class="grid" x1="${pad.left}" x2="${W - pad.right}" y1="${y(v)}" y2="${y(v)}"></line>
+        <text class="axis-y" x="${pad.left - 6}" y="${y(v) + 4}">${fmtInt(v)}</text>`).join('')}
+      ${bars}
+    </svg>`);
+
+    const tip = box.querySelector('.chart-tip');
+    const hide = () => {
+      tip.hidden = true;
+      box.querySelectorAll('.col.on').forEach(x => x.classList.remove('on'));
+    };
+    box.querySelectorAll('.col').forEach(g => {
+      const show = () => {
+        const r = rows[Number(g.dataset.i)];
+        tip.innerHTML = `<strong>${esc(r.label)}</strong><br>${esc(r.tip || fmtInt(r.value))}`;
+        tip.hidden = false;
+        const i = Number(g.dataset.i);
+        const cx = pad.left + i * band + band / 2;
+        tip.style.left = Math.min(Math.max(cx, 80), W - 80) + 'px';
+        box.querySelectorAll('.col.on').forEach(x => x.classList.remove('on'));
+        g.classList.add('on');
+      };
+      g.addEventListener('mouseenter', show);
+      g.addEventListener('click', show);
+    });
+    box.onmouseleave = hide;
+  }
+
+  // Lista com barra fina proporcional (uma série)
+  const rankRows = (items, valueKey, render) => {
+    const max = Math.max(1, ...items.map(i => i[valueKey]));
+    return items.map(i => `
+      <li class="rank-row">
+        <div class="rank-main">${render(i)}</div>
+        <div class="rank-meter" aria-hidden="true"><span style="width:${(i[valueKey] / max) * 100}%"></span></div>
+      </li>`).join('');
+  };
+
+  async function renderReports() {
+    if (api.demo) {
+      view.innerHTML = `${demoNotice()}<div class="notice"><i class="fas fa-plug" aria-hidden="true"></i><div>Os relatórios precisam do Supabase configurado.</div></div>`;
+      return;
+    }
+    const {data: r, error} = await db.rpc('store_report', {p_store: state.storeId, p_days: reportDays});
+    if (error) throw error;
+
+    const t = r.totals;
+    const perSend = t.sent ? (t.clicks / t.sent) : 0;
+    const dayLabel = d => new Date(d + 'T12:00:00').toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'});
+    const sendRows = r.daily.map(d => ({
+      label: new Date(d.day + 'T12:00:00').toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'}),
+      short: dayLabel(d.day), value: d.sent,
+      tip: `${fmtInt(d.sent)} enviada${d.sent === 1 ? '' : 's'}${d.failed ? ` · ${fmtInt(d.failed)} falha${d.failed === 1 ? '' : 's'}` : ''}`
+    }));
+    sendRows.tableHead = 'Dia';
+    const clickRows = r.daily.map(d => ({
+      label: new Date(d.day + 'T12:00:00').toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'}),
+      short: dayLabel(d.day), value: d.clicks, tip: `${fmtInt(d.clicks)} clique${d.clicks === 1 ? '' : 's'}`
+    }));
+    clickRows.tableHead = 'Dia';
+    const hourBy = t.clicks > 0 ? 'clicks' : 'sent';
+    const hourRows = r.hours.map(h => ({
+      label: `${String(h.hour).padStart(2, '0')}h às ${String(h.hour).padStart(2, '0')}h59`, short: `${h.hour}h`, value: h[hourBy],
+      tip: hourBy === 'clicks' ? `${fmtInt(h.clicks)} clique${h.clicks === 1 ? '' : 's'} · ${fmtInt(h.sent)} enviada${h.sent === 1 ? '' : 's'}`
+        : `${fmtInt(h.sent)} enviada${h.sent === 1 ? '' : 's'}`
+    }));
+    hourRows.tableHead = 'Horário';
+
+    const mkLabel = k => (AF.MARKETPLACES[k] && AF.MARKETPLACES[k].label) || k;
+    const empty = !t.sent && !t.failed && !t.clicks;
+
+    view.innerHTML = `
+      <section class="panel report-head">
+        <div class="seg" role="group" aria-label="Período">
+          ${[7, 30, 90].map(d => `<button type="button" class="seg-btn" data-days="${d}" aria-pressed="${d === reportDays}">${d} dias</button>`).join('')}
+        </div>
+        <label class="switch" style="margin:0"><input type="checkbox" id="rp-track"${r.tracking ? ' checked' : ''}> <span>Contar cliques nos links</span></label>
+      </section>
+      <p class="help report-note"><i class="fas fa-circle-info" aria-hidden="true"></i>
+        ${r.tracking ? 'Os links da Shopee, Magalu e Mercado Livre saem como link curto da Ofertiva (ofertiva-wine.vercel.app/r/…), que conta o clique e leva direto ao seu link de afiliado. '
+          : 'A contagem está desligada: as mensagens saem com os links originais e os cliques não aparecem aqui. '}
+        Os links da <strong>Amazon</strong> nunca são trocados, porque as regras da Amazon Associados não permitem esconder o link de associado atrás de outro endereço; veja esses cliques no painel da Amazon (Associados → Relatórios).
+        As comissões aparecem só no painel de cada loja.</p>
+
+      <div class="stat-grid">
+        <div class="stat-tile"><span class="stat-label">Ofertas enviadas</span><strong class="stat-value">${fmtInt(t.sent)}</strong><small>mensagens entregues nos grupos e canais</small></div>
+        <div class="stat-tile"><span class="stat-label">Cliques</span><strong class="stat-value">${fmtInt(t.clicks)}</strong><small>${r.tracking ? 'pessoas que abriram os links' : 'contagem desligada'}</small></div>
+        <div class="stat-tile"><span class="stat-label">Cliques por envio</span><strong class="stat-value">${perSend.toLocaleString('pt-BR', {maximumFractionDigits: 2})}</strong><small>média de cliques por mensagem</small></div>
+        <div class="stat-tile${t.failed ? ' is-bad' : ''}"><span class="stat-label">Falhas</span><strong class="stat-value">${t.failed ? '<i class="fas fa-triangle-exclamation" aria-hidden="true"></i> ' : ''}${fmtInt(t.failed)}</strong><small>${t.failed ? 'veja os motivos no fim da página' : 'nenhum envio falhou'}</small></div>
+      </div>
+
+      ${empty ? `<div class="empty"><i class="fas fa-chart-line" aria-hidden="true"></i>Nenhum envio nos últimos ${r.days} dias. Quando suas campanhas publicarem, os números aparecem aqui.</div>` : `
+      <div class="two-col">
+        <section class="panel"><h2>Ofertas enviadas por dia</h2>${columnChart({id: 'ch-sent', rows: sendRows, label: 'Ofertas enviadas'})}</section>
+        <section class="panel"><h2>Cliques por dia</h2>${t.clicks || r.tracking ? columnChart({id: 'ch-clicks', rows: clickRows, label: 'Cliques'})
+          : '<p class="help">Ligue "Contar cliques nos links" para medir os cliques.</p>'}</section>
+      </div>
+
+      <section class="panel"><h2>${hourBy === 'clicks' ? 'Cliques por horário' : 'Envios por horário'}</h2>
+        <p class="help" style="margin-top:0">${hourBy === 'clicks' ? 'Em que horas do dia as pessoas mais abrem suas ofertas (horário de Brasília).' : 'Ainda sem cliques no período: mostrando quando as ofertas saíram (horário de Brasília).'}</p>
+        ${columnChart({id: 'ch-hours', rows: hourRows, label: hourBy === 'clicks' ? 'Cliques' : 'Ofertas enviadas', height: 150})}
+      </section>
+
+      <div class="two-col">
+        <section class="panel"><h2>Ofertas ${t.clicks ? 'mais clicadas' : 'enviadas'}</h2>
+          ${r.offers.length ? `<ol class="rank-list">${rankRows(r.offers, t.clicks ? 'clicks' : 'sent', o => `
+            ${o.image_url ? `<img class="rank-thumb" src="${esc(o.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="rank-thumb"></span>'}
+            <span class="rank-name">${mkIcon(o.marketplace)} ${esc(o.title || 'Oferta')}</span>
+            <span class="rank-num"><strong>${fmtInt(o.clicks)}</strong> clique${o.clicks === 1 ? '' : 's'} · ${fmtInt(o.sent)} envio${o.sent === 1 ? '' : 's'}</span>`)}</ol>`
+            : '<p class="help">Sem ofertas no período.</p>'}
+        </section>
+        <section class="panel"><h2>Grupos e canais</h2>
+          ${r.destinations.length ? `<ol class="rank-list">${rankRows(r.destinations, t.clicks ? 'clicks' : 'sent', d => `
+            <span class="rank-name">${destName(d)}</span>
+            <span class="rank-num"><strong>${fmtInt(d.clicks)}</strong> clique${d.clicks === 1 ? '' : 's'} · ${fmtInt(d.sent)} envio${d.sent === 1 ? '' : 's'}${d.failed ? ` · ${fmtInt(d.failed)} falha${d.failed === 1 ? '' : 's'}` : ''}</span>`)}</ol>`
+            : '<p class="help">Sem envios no período.</p>'}
+        </section>
+      </div>
+
+      <div class="two-col">
+        <section class="panel"><h2>Por loja</h2>
+          ${r.marketplaces.length ? `<ol class="rank-list">${rankRows(r.marketplaces, 'sent', m => `
+            <span class="rank-name">${mkIcon(m.marketplace)} ${esc(mkLabel(m.marketplace))}</span>
+            <span class="rank-num"><strong>${fmtInt(m.sent)}</strong> envio${m.sent === 1 ? '' : 's'} · ${m.marketplace === 'amazon' ? 'cliques no painel da Amazon' : `${fmtInt(m.clicks)} clique${m.clicks === 1 ? '' : 's'}`}</span>`)}</ol>`
+            : '<p class="help">As ofertas do espelhamento não ficam salvas como produto, por isso não entram aqui.</p>'}
+        </section>
+        <section class="panel"><h2>Por origem</h2>
+          <ol class="rank-list">${rankRows(r.sources, 'sent', s => `
+            <span class="rank-name">${esc(SOURCE_LABEL[s.source])}</span>
+            <span class="rank-num"><strong>${fmtInt(s.sent)}</strong> envio${s.sent === 1 ? '' : 's'} · ${fmtInt(s.clicks)} clique${s.clicks === 1 ? '' : 's'}</span>`)}</ol>
+        </section>
+      </div>`}
+
+      ${r.failures.length ? `
+      <section class="panel"><h2><i class="fas fa-triangle-exclamation" aria-hidden="true" style="color:var(--danger)"></i> Falhas recentes</h2>
+        <ul class="fail-list">${r.failures.map(f => `
+          <li><span class="fail-when">${esc(new Date(f.created_at).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}))}</span>
+            <span class="fail-dest">${f.destination ? destName({name: f.destination, channel: f.channel}) : 'Destino apagado'}</span>
+            <span class="fail-why">${esc(f.error || 'Falha no envio')}</span>
+            ${f.preview ? `<span class="fail-msg">${esc(f.preview)}</span>` : ''}</li>`).join('')}
+        </ul>
+      </section>` : ''}`;
+
+    view.querySelectorAll('.seg-btn').forEach(b => b.addEventListener('click', () => {
+      reportDays = Number(b.dataset.days);
+      renderReports().catch(err => toast(err.message, 'error'));
+    }));
+    $('rp-track').addEventListener('change', async event => {
+      const box = event.currentTarget;
+      try {
+        await api.update('stores', state.storeId, {track_clicks: box.checked});
+        toast(box.checked ? 'Contagem de cliques ligada. Vale para as próximas mensagens.' : 'Contagem desligada. As próximas mensagens saem com os links originais.');
+        renderReports();
+      } catch (err) {
+        box.checked = !box.checked;
+        toast('Erro ao salvar: ' + (err.message || ''), 'error');
+      }
+    });
+    if (cleanup) cleanup(); // troca de período: tira o listener da renderização anterior
+    const drawAll = () => ['ch-sent', 'ch-clicks', 'ch-hours'].forEach(drawChart);
+    drawAll();
+    let resizeTimer = null;
+    const onResize = () => {
+      clearTimeout(resizeTimer);
+      resizeTimer = setTimeout(drawAll, 150);
+    };
+    window.addEventListener('resize', onResize);
+    cleanup = () => window.removeEventListener('resize', onResize);
+  }
+
   async function renderExtension() {
     const status = await extMessage({type: 'ping'});
     const installed = Boolean(status && status.ok);
@@ -2743,12 +2974,6 @@
       title: 'Espelhamento de grupos',
       text: 'Monitore um grupo de ofertas de origem e repasse as ofertas para os seus grupos já com os seus links de afiliado.',
       items: ['Grupo de origem', 'Lojas aceitas', 'Conversão automática do link']
-    },
-    relatorios: {
-      icon: 'fas fa-chart-line', phase: 'Fase 5',
-      title: 'Relatórios de cliques',
-      text: 'Cada link enviado passa por um link curto que conta os cliques por grupo, oferta e loja.',
-      items: ['Cliques por grupo', 'Ofertas mais clicadas', 'Comparativo por loja']
     }
   };
 

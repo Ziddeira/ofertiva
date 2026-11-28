@@ -6,6 +6,7 @@ import {hasSavedSession, useSupabaseAuthState} from './auth-state.js';
 import {fetchImage} from './safe-fetch.js';
 import {onIncoming} from './mirror.js';
 import * as telegram from './telegram.js';
+import * as tracking from './tracking.js';
 
 const logger = pino({level: process.env.BAILEYS_LOG_LEVEL || 'silent'});
 const MAX_QR_ROUNDS = 6; // ~2 minutos esperando a leitura do QR
@@ -171,9 +172,9 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Envia texto (com imagem opcional) para destinos do usuário (grupos do WhatsApp e canais do Telegram),
 // com pausa entre grupos do WhatsApp
-export async function sendToDestinations(userId, {destinationIds, text, imageUrl, imageBuffer, productId, campaignId}) {
+export async function sendToDestinations(userId, {destinationIds, text, imageUrl, imageBuffer, productId, campaignId, mirrorId}) {
   const destinations = must(await db.from('destinations')
-    .select('id, name, external_id, channel, instance_id, telegram_bot_id, user_id')
+    .select('id, name, external_id, channel, instance_id, telegram_bot_id, user_id, store_id')
     .in('id', destinationIds).eq('user_id', userId));
 
   let image = imageBuffer || null;
@@ -190,15 +191,22 @@ export async function sendToDestinations(userId, {destinationIds, text, imageUrl
   for (const [index, dest] of destinations.entries()) {
     let status = 'sent';
     let error = null;
+    // Links curtos por grupo/canal (Relatórios); se der erro, publica com os links originais
+    const body = await tracking.trackText(text, {
+      userId, storeId: dest.store_id, destinationId: dest.id, productId, campaignId, mirrorId
+    }).catch(err => {
+      console.error('[links]', err.message);
+      return text;
+    });
     try {
       if (dest.channel === 'telegram') {
-        await telegram.sendTo(dest, text, image);
+        await telegram.sendTo(dest, body, image);
       } else {
         const session = sessions.get(dest.instance_id);
         if (!session || session.status !== 'connected') {
           throw new Error('WhatsApp desconectado.');
         }
-        const content = image ? {image, caption: text} : {text};
+        const content = image ? {image, caption: body} : {text: body};
         await session.sock.sendMessage(dest.external_id, content);
       }
     } catch (err) {
@@ -209,7 +217,9 @@ export async function sendToDestinations(userId, {destinationIds, text, imageUrl
     results.push({destination_id: dest.id, name: dest.name, status, error});
     must(await db.from('queue_items').insert({
       user_id: userId,
+      store_id: dest.store_id,
       campaign_id: campaignId || null,
+      mirror_id: mirrorId || null,
       product_id: productId || null,
       destination_id: dest.id,
       status,

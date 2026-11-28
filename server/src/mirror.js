@@ -84,7 +84,7 @@ async function handleOne(mirror, msg, content, sock, send) {
   }
 
   try {
-    const out = await send(mirror.user_id, {destinationIds: ids, text: rewritten.text, imageBuffer});
+    const out = await send(mirror.user_id, {destinationIds: ids, text: rewritten.text, imageBuffer, mirrorId: mirror.id});
     const sent = out.results.filter(r => r.status === 'sent').length;
     await log(mirror, messageId, sent ? 'forwarded' : 'failed', sent ? null : (out.results[0] && out.results[0].error) || 'Falha no envio', rewritten.text);
   } catch (err) {

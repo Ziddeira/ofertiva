@@ -1,6 +1,9 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": false,
+  "rewrites": [
+    {"source": "/r/:code", "destination": "https://ofertiva-production.up.railway.app/r/:code"}
+  ],
   "headers": [
     {
       "source": "/(.*)",

@@ -12,6 +12,7 @@ import * as ext from './extension.js';
 import {runBot} from './bots.js';
 import * as coupons from './coupons.js';
 import * as telegram from './telegram.js';
+import * as tracking from './tracking.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -367,6 +368,17 @@ const server = http.createServer(async (req, res) => {
 
   const parsed = new URL(req.url, 'http://localhost');
   const path = parsed.pathname;
+
+  // Link curto das ofertas (público): conta o clique e redireciona
+  const short = (req.method === 'GET' || req.method === 'HEAD') && path.match(/^\/r\/([A-Za-z0-9]{4,12})$/);
+  if (short) {
+    tracking.redirect(req, res, short[1]).catch(err => {
+      console.error('[link]', err.message);
+      if (!res.headersSent) send(res, 500, {error: 'Erro interno no servidor.'});
+    });
+    return;
+  }
+
   try {
     for (const [method, pattern, handler, opts = {}] of routes) {
       const match = path.match(pattern);
