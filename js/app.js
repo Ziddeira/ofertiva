@@ -71,7 +71,8 @@
     old_price: 299.9,
     coupon: 'FONE10',
     affiliate_url: 'https://ofertiva.app/r/k8x2',
-    marketplace: 'amazon'
+    marketplace: 'amazon',
+    free_shipping: true
   };
 
   // ───────────────────────── Camada de dados ─────────────────────────
@@ -441,6 +442,7 @@
               <div class="field"><label for="of-old">Preço anterior (R$)</label><input class="input" id="of-old" inputmode="decimal" placeholder="299,90"></div>
               <div class="field"><label for="of-coupon">Cupom</label><input class="input" id="of-coupon" maxlength="40"></div>
               <div class="field"><label for="of-image">Link da imagem</label><input class="input" id="of-image" type="url" placeholder="https://…"></div>
+              <div class="field"><label class="switch"><input type="checkbox" id="of-free"> <span>Frete grátis</span></label></div>
             </div>
             <div class="form-actions"><button class="btn" type="submit"><i class="fas fa-floppy-disk" aria-hidden="true"></i> Salvar oferta</button></div>
           </form>
@@ -472,7 +474,8 @@
       title: $('of-title').value.trim() || 'Título do produto',
       price: toNumber($('of-price').value),
       old_price: toNumber($('of-old').value),
-      coupon: $('of-coupon').value.trim()
+      coupon: $('of-coupon').value.trim(),
+      free_shipping: $('of-free').checked
     });
 
     const updatePreview = () => {
@@ -538,6 +541,7 @@
           price: p.price,
           old_price: p.old_price,
           coupon: p.coupon || null,
+          free_shipping: p.free_shipping,
           image_url: $('of-image').value.trim() || null
         });
         toast('Oferta salva!');
@@ -612,11 +616,18 @@
     const selected = selectedId === '__new'
       ? null
       : templates.find(t => t.id === selectedId) || templates[0] || null;
-    const vars = ['titulo', 'preco', 'preco_antigo', 'desconto', 'cupom', 'link', 'loja'];
+    const vars = ['chamada', 'titulo', 'preco', 'preco_antigo', 'desconto', 'economia', 'cupom', 'frete', 'loja', 'link'];
+    const samples = {
+      desconto: SAMPLE_PRODUCT,
+      simples: {title: 'Monitor Gamer Curvo AOC AGON 27" 300Hz', price: 1149, marketplace: 'mercadolivre', affiliate_url: 'https://meli.la/1hZq6uH', free_shipping: true}
+    };
+    let sample = 'desconto';
+    let seed = Math.random();
 
     view.innerHTML = `${demoNotice()}
       <p class="view-intro">Modelos definem como a oferta aparece no grupo. Use as variáveis abaixo; linhas cuja variável estiver vazia (ex.: sem cupom) somem sozinhas.
-        Formatação do WhatsApp: <code>*negrito*</code>, <code>_itálico_</code>, <code>~riscado~</code>.</p>
+        Para sumir só um pedaço da linha, use colchetes: <code>Por *{preco}*[ - *{desconto} OFF*]</code>.
+        <code>{chamada}</code> sorteia uma frase de abertura que combina com o desconto. Formatação do WhatsApp: <code>*negrito*</code>, <code>_itálico_</code>, <code>~riscado~</code>.</p>
       <div class="two-col">
         <section class="panel">
           <div class="field" style="margin-bottom:1rem">
@@ -646,13 +657,54 @@
         </section>
         <section class="panel" aria-labelledby="tpl-prev-title">
           <h2 id="tpl-prev-title">Prévia</h2>
-          <p>Com um produto de exemplo.</p>
+          <div class="form-actions" style="margin:.2rem 0 .8rem">
+            <select class="select" id="tpl-sample" style="width:auto" aria-label="Produto de exemplo">
+              <option value="desconto">Exemplo com desconto e cupom</option>
+              <option value="simples">Exemplo sem desconto, frete grátis</option>
+            </select>
+            <button class="btn btn-outline btn-sm" type="button" id="tpl-reroll"><i class="fas fa-shuffle" aria-hidden="true"></i> Sortear chamada</button>
+          </div>
           <div class="wa-preview"><div class="wa-bubble" id="tpl-preview"></div></div>
         </section>
-      </div>`;
+      </div>
+
+      <section class="panel">
+        <h2>Modelos prontos</h2>
+        <p>Adicione aos seus modelos e edite como quiser. Na campanha, marque vários para as ofertas saírem variadas.</p>
+        <div class="preset-grid">${AF.TEMPLATE_PRESETS.map(t => `
+          <article class="preset">
+            <div class="preset-head"><h3>${esc(t.name)}</h3>
+              <button class="btn btn-sm" type="button" data-preset="${esc(t.key)}">${templates.some(x => x.body === t.body) ? '<i class="fas fa-check" aria-hidden="true"></i> Adicionado' : '<i class="fas fa-plus" aria-hidden="true"></i> Adicionar'}</button></div>
+            <p class="help">${esc(t.tip)}</p>
+            <div class="wa-preview"><div class="wa-bubble">${waFormat(AF.renderTemplate(t.body, SAMPLE_PRODUCT, {random: () => 0}))}</div></div>
+          </article>`).join('')}</div>
+      </section>`;
 
     const body = $('tpl-body');
-    const preview = () => { $('tpl-preview').innerHTML = waFormat(AF.renderTemplate(body.value, SAMPLE_PRODUCT)); };
+    const preview = () => { $('tpl-preview').innerHTML = waFormat(AF.renderTemplate(body.value, samples[sample], {random: () => seed})); };
+    $('tpl-sample').addEventListener('change', event => { sample = event.target.value; preview(); });
+    $('tpl-reroll').addEventListener('click', () => { seed = Math.random(); preview(); });
+    view.querySelector('.preset-grid').addEventListener('click', async event => {
+      const b = event.target.closest('[data-preset]');
+      if (!b) return;
+      const preset = AF.TEMPLATE_PRESETS.find(t => t.key === b.dataset.preset);
+      const existing = templates.find(t => t.body === preset.body);
+      if (existing) {
+        renderTemplates(existing.id);
+        return;
+      }
+      b.disabled = true;
+      try {
+        let name = preset.name;
+        for (let n = 2; templates.some(t => t.name === name); n += 1) name = `${preset.name} ${n}`;
+        const saved = await api.insert('message_templates', {store_id: state.storeId, name, body: preset.body, is_default: !templates.length});
+        toast(`Modelo "${name}" adicionado!`);
+        renderTemplates(saved.id);
+      } catch (error) {
+        b.disabled = false;
+        toast('Erro ao adicionar: ' + (error.message || ''), 'error');
+      }
+    });
     preview();
     body.addEventListener('input', preview);
 
@@ -1584,7 +1636,8 @@
       chosen = new Set(groups.filter(g => g.active).map(g => g.id));
     }
 
-    const c = current || {name: '', template_id: null, days: [1, 2, 3, 4, 5, 6, 0], window_start: '08:00:00', window_end: '22:00:00', interval_minutes: 15, active: true};
+    const c = current || {name: '', template_id: null, template_ids: [], days: [1, 2, 3, 4, 5, 6, 0], window_start: '08:00:00', window_end: '22:00:00', interval_minutes: 15, active: true};
+    const chosenTpl = new Set((c.template_ids && c.template_ids.length) ? c.template_ids : c.template_id ? [c.template_id] : []);
     const pending = queue.filter(i => i.status === 'pending' || i.status === 'sending');
     const failed = queue.filter(i => i.status === 'failed');
 
@@ -1607,11 +1660,13 @@
           <form id="camp-form" class="form-grid" novalidate>
             <div class="field full"><label for="cf-name">Nome</label>
               <input class="input" id="cf-name" maxlength="80" required placeholder="Ex.: Ofertas do dia" value="${esc(c.name)}"></div>
-            <div class="field full"><label for="cf-tpl">Modelo de mensagem</label>
-              <select class="select" id="cf-tpl">
-                <option value="">Modelo padrão da loja</option>
-                ${templates.map(t => `<option value="${esc(t.id)}"${t.id === c.template_id ? ' selected' : ''}>${esc(t.name)}</option>`).join('')}
-              </select></div>
+            <fieldset class="field full">
+              <legend>Modelos de mensagem</legend>
+              <p class="help" style="margin:0 0 .5rem">Marque vários: cada oferta sai com um deles, sorteado, sem repetir o da oferta anterior. Sem nenhum marcado, usa o modelo padrão da loja.
+                <a href="#/modelos" style="color:var(--brand)">Modelos prontos →</a></p>
+              ${templates.length ? `<div class="day-chips">${templates.map(t => `<label class="chip"><input type="checkbox" name="tpl" value="${esc(t.id)}"${chosenTpl.has(t.id) ? ' checked' : ''}><span>${esc(t.name)}</span></label>`).join('')}</div>`
+                : '<p class="help">Você ainda não tem modelos.</p>'}
+            </fieldset>
             <fieldset class="field full days">
               <legend>Dias</legend>
               <div class="day-chips">${DAY_LABELS.map(([v, l]) => `<label class="chip"><input type="checkbox" name="day" value="${v}"${c.days.includes(Number(v)) ? ' checked' : ''}><span>${l}</span></label>`).join('')}</div>
@@ -1678,6 +1733,7 @@
       const days = [...view.querySelectorAll('input[name=day]:checked')].map(i => Number(i.value));
       const interval = parseInt($('cf-int').value, 10);
       const groupIds = [...view.querySelectorAll('#cf-groups input[name=g]:checked')].map(i => i.value);
+      const tplIds = [...view.querySelectorAll('input[name=tpl]:checked')].map(i => i.value).slice(0, 20);
       if (!name) return toast('Dê um nome para a campanha.', 'error');
       if (!days.length) return toast('Escolha pelo menos um dia.', 'error');
       if (!(interval >= 2 && interval <= 1440)) return toast('O intervalo precisa ficar entre 2 e 1440 minutos.', 'error');
@@ -1685,7 +1741,8 @@
 
       const row = {
         name,
-        template_id: $('cf-tpl').value || null,
+        template_ids: tplIds,
+        template_id: tplIds[0] || null,
         days,
         window_start: $('cf-start').value,
         window_end: $('cf-end').value,

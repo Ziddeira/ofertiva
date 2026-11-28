@@ -30,6 +30,27 @@ export function isInsideWindow(campaign) {
   return start <= end ? minutes >= start && minutes < end : minutes >= start || minutes < end; // janela que vira a noite
 }
 
+// Modelos marcados na campanha: sorteia um, evitando repetir o da última oferta.
+// Sem nenhum marcado, usa o modelo da campanha (versão antiga) ou o padrão da loja.
+export function chooseTemplate(templates, lastId, random = Math.random) {
+  if (!templates.length) return null;
+  const pool = templates.length > 1 ? templates.filter(t => t.id !== lastId) : templates;
+  return pool[Math.floor(random() * pool.length) % pool.length];
+}
+
+async function pickTemplate(campaign) {
+  const ids = (campaign.template_ids && campaign.template_ids.length) ? campaign.template_ids
+    : campaign.template_id ? [campaign.template_id] : [];
+  let templates = [];
+  if (ids.length) {
+    templates = must(await db.from('message_templates').select('id, body').in('id', ids).eq('store_id', campaign.store_id));
+  }
+  if (!templates.length) {
+    templates = must(await db.from('message_templates').select('id, body').eq('store_id', campaign.store_id).eq('is_default', true).limit(1));
+  }
+  return chooseTemplate(templates, campaign.last_template_id);
+}
+
 async function processCampaign(campaign) {
   if (!isInsideWindow(campaign)) return;
   if (campaign.last_sent_at && Date.now() - new Date(campaign.last_sent_at).getTime() < campaign.interval_minutes * 60000) return;
@@ -61,13 +82,12 @@ async function processCampaign(campaign) {
   if (item.coupons) {
     text = couponText(item.coupons);
   } else {
-    let body = DEFAULT_TEMPLATE;
-    const templateQuery = campaign.template_id
-      ? db.from('message_templates').select('body').eq('id', campaign.template_id).limit(1)
-      : db.from('message_templates').select('body').eq('store_id', campaign.store_id).eq('is_default', true).limit(1);
-    const [template] = must(await templateQuery);
-    if (template) body = template.body;
-    text = renderTemplate(body, item.products);
+    const template = await pickTemplate(campaign);
+    text = renderTemplate(template ? template.body : DEFAULT_TEMPLATE, item.products);
+    if (template && template.id !== campaign.last_template_id) {
+      // Só serve para não repetir o modelo: se falhar, a oferta sai do mesmo jeito
+      await db.from('campaigns').update({last_template_id: template.id}).eq('id', campaign.id).then(() => {}, () => {});
+    }
   }
   let status = 'failed';
   let error = null;

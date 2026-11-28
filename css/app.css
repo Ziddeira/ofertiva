@@ -1526,3 +1526,35 @@ fieldset.field legend {
 .mkt-badge.on-white {
   padding: 6px;
 }
+
+/* Modelos prontos */
+.preset-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1rem;
+}
+
+.preset {
+  display: flex;
+  flex-direction: column;
+  gap: .5rem;
+  padding: 1rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+
+.preset-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: .5rem;
+}
+
+.preset-head h3 {
+  font-size: .98rem;
+}
+
+.preset .wa-preview {
+  flex: 1;
+}
