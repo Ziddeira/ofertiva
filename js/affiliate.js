@@ -165,30 +165,62 @@
     ? ''
     : Number(value).toLocaleString('pt-BR', {style: 'currency', currency: 'BRL'});
 
-  function discount(price, oldPrice) {
-    if (!price || !oldPrice || Number(oldPrice) <= Number(price)) return '';
-    return Math.round((1 - Number(price) / Number(oldPrice)) * 100) + '%';
+  // Chamadas (primeira linha) sorteadas conforme o tamanho do desconto. Só frases verdadeiras para o caso:
+  // "metade do preço" só aparece com 50% ou mais.
+  const HOOKS = {
+    half: ['🤯 METADE DO PREÇO!', '😱 PELA METADE DO PREÇO!', '🚨 MAIS DE 50% OFF!', '💣 DESCONTO ABSURDO!'],
+    big: ['📉 BAIXOU MUITO!', '🏃 CORRE QUE TÁ BARATO!', '🤑 DESCONTÃO NA ÁREA!', '😮 OLHA ESSE PREÇO!'],
+    mid: ['💎 ACHADO DO DIA!', '💥 O PREÇO CAIU!', '✨ OFERTA BOA DEMAIS!', '👀 VALE A PENA CONFERIR!'],
+    none: ['💎 ACHADO DO DIA!', '🛒 OFERTA SELECIONADA!', '💡 DICA DE COMPRA!', '✨ RECOMENDADO PRA VOCÊ!']
+  };
+
+  function discountPct(price, oldPrice) {
+    if (!price || !oldPrice || Number(oldPrice) <= Number(price)) return 0;
+    return Math.round((1 - Number(price) / Number(oldPrice)) * 100);
   }
 
-  // Substitui {variaveis}. Linhas cuja variável ficou vazia são removidas (ex.: sem cupom).
-  function renderTemplate(body, product) {
+  function pickHook(pct, random = Math.random) {
+    const pool = pct >= 50 ? HOOKS.half : pct >= 30 ? HOOKS.big : pct > 0 ? HOOKS.mid : HOOKS.none;
+    return pool[Math.floor(random() * pool.length) % pool.length];
+  }
+
+  // Tira do fim do título o nome da loja do afiliado que o Magalu cola (" - Magazine Fulano")
+  const cleanTitle = title => String(title || '')
+    .replace(/\s*[-–|]\s*Magazine\s?[\wÀ-ú]+\s*$/i, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  // Substitui {variaveis}. Linhas cuja variável ficou vazia somem (ex.: sem cupom).
+  // Trechos entre colchetes com variável, ex. "[ - *{desconto} OFF*]", somem sozinhos quando ela está vazia,
+  // sem levar o resto da linha junto.
+  function renderTemplate(body, product, {random = Math.random} = {}) {
+    const pct = discountPct(product.price, product.old_price);
+    const saved = pct ? Number(product.old_price) - Number(product.price) : 0;
     const vars = {
-      titulo: product.title || '',
+      titulo: cleanTitle(product.title),
       preco: brl(product.price),
-      preco_antigo: brl(product.old_price),
-      desconto: discount(product.price, product.old_price),
+      preco_antigo: pct ? brl(product.old_price) : '',
+      desconto: pct ? pct + '%' : '',
+      economia: saved >= 1 ? brl(saved) : '',
       cupom: product.coupon || '',
+      frete: product.free_shipping ? 'Frete grátis' : '',
       link: product.affiliate_url || product.original_url || '',
-      loja: product.marketplace ? siteLabel(product.marketplace) : ''
+      loja: product.marketplace ? siteLabel(product.marketplace) : '',
+      chamada: product.hook || pickHook(pct, random)
     };
-    return body
+    const empty = text => [...text.matchAll(/\{(\w+)\}/g)].some(m => m[1] in vars && !vars[m[1]]);
+    return String(body || '')
+      .replace(/\[([^[\]\n]*\{\w+\}[^[\]\n]*)\]/g, (all, inner) => (empty(inner) ? '' : inner))
       .split('\n')
-      .filter(line => !(/\{(\w+)\}/.test(line) && [...line.matchAll(/\{(\w+)\}/g)].some(m => m[1] in vars && !vars[m[1]])))
+      .filter(line => !empty(line))
       .join('\n')
       .replace(/\{(\w+)\}/g, (all, key) => (key in vars ? vars[key] : all))
+      .replace(/[ \t]+$/gm, '')
       .replace(/\n{3,}/g, '\n\n')
       .trim();
   }
+
+  const discount = (price, oldPrice) => (discountPct(price, oldPrice) ? discountPct(price, oldPrice) + '%' : '');
 
   // Aceita o que a pessoa colar (link inteiro, com ou sem https, com "magazine", "tag=" etc.)
   // e devolve só o identificador que o conversor precisa.
@@ -226,5 +258,40 @@
     return value;
   }
 
-  window.OfertivaAffiliate = {MARKETPLACES, COUPON_SITES, siteLabel, detectMarketplace, convert, renderTemplate, brl, discount, normalizeIdentifier};
+  
+  // Biblioteca de modelos prontos (a pessoa adiciona aos seus e pode editar).
+  // Seguem o que costuma funcionar em grupos de oferta: chamada curta, preço riscado x preço novo,
+  // desconto em destaque, um só link no fim e chamada para ação.
+  const TEMPLATE_PRESETS = [
+    {
+      key: 'relampago', name: 'Oferta relâmpago', tip: 'Chamada + preço antes e depois. O mais completo.',
+      body: '*{chamada}*\n\n🔥 *{titulo}*\n\n💸 De ~{preco_antigo}~\n✅ Por *{preco}*[ - *{desconto} OFF*]\n🎟️ Cupom: *{cupom}*\n🚚 {frete}\n\n🛒 *Garanta o seu antes que acabe:*\n{link}'
+    },
+    {
+      key: 'direto', name: 'Direto ao ponto', tip: 'Título, preço e link. Bom para produto que já vende sozinho.',
+      body: '🔥 *{titulo}*\n\n✅ Por *{preco}*[ - *{desconto} OFF*]\n🎟️ Cupom: *{cupom}*\n\n🚚 {frete}\n\n🛒 *Garanta o seu antes que acabe:*\n{link}'
+    },
+    {
+      key: 'economia', name: 'Quanto você economiza', tip: 'Mostra a economia em reais. Funciona bem em produto caro.',
+      body: '🚨 *{chamada}*\n\n🛍️ {titulo}\n\n❌ Antes: ~{preco_antigo}~\n✅ Agora: *{preco}*\n💰 Você economiza *{economia}*\n🎟️ Use o cupom: *{cupom}*\n🚚 {frete}\n\n🔗 *Compre aqui:* {link}'
+    },
+    {
+      key: 'urgencia', name: 'Corre que acaba', tip: 'Tom de urgência para descontos grandes.',
+      body: '⏰ *CORRE QUE ACABA!* ⏰\n\n{titulo}\n\n🔥 Só *{preco}*[ com *{desconto} OFF*]\n🎟️ Cupom: *{cupom}*\n🚚 {frete}\n\n📦 Promoção por tempo limitado, o preço pode voltar a qualquer momento.\n👉 {link}'
+    },
+    {
+      key: 'curto', name: 'Curtinho', tip: 'Três linhas. Bom para grupos com muitas ofertas por dia.',
+      body: '*{titulo}*\n💰 *{preco}*[ (era ~{preco_antigo}~)][ · 🎟️ *{cupom}*]\n👉 {link}'
+    },
+    {
+      key: 'loja', name: 'Achado na loja', tip: 'Destaca a loja (Amazon, Magalu…). Passa confiança.',
+      body: '🏪 *Achado na {loja}!*\n\n✨ {titulo}\n\n💵 *{preco}*[ ~{preco_antigo}~][ · *{desconto} OFF*]\n🎟️ Cupom: *{cupom}*\n🚚 {frete}\n\n➡️ {link}'
+    },
+    {
+      key: 'cupom', name: 'Cupom em destaque', tip: 'Quando a oferta tem cupom: o código vem logo no começo.',
+      body: '🎟️ *USE O CUPOM {cupom}*\n\n🔥 *{titulo}*\n\n💸 De ~{preco_antigo}~\n✅ Por *{preco}*[ - *{desconto} OFF*]\n🚚 {frete}\n\n🛒 *Garanta o seu:* {link}'
+    }
+  ];
+
+  window.OfertivaAffiliate = {MARKETPLACES, COUPON_SITES, TEMPLATE_PRESETS, siteLabel, detectMarketplace, convert, renderTemplate, pickHook, cleanTitle, brl, discount, normalizeIdentifier};
 })();

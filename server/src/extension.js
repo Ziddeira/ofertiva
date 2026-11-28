@@ -122,7 +122,8 @@ function cleanItem(raw) {
     price: num(raw.price),
     old_price: num(raw.old_price),
     affiliate_url: raw.affiliate_url ? String(raw.affiliate_url).slice(0, 2000) : null,
-    coupon: raw.coupon ? String(raw.coupon).replace(/\s+/g, '').toUpperCase().slice(0, 60) : null
+    coupon: raw.coupon ? String(raw.coupon).replace(/\s+/g, '').toUpperCase().slice(0, 60) : null,
+    free_shipping: raw.free_shipping === true
   };
 }
 
@@ -159,6 +160,7 @@ export async function addProducts({userId, storeId}, rawItems, campaignId) {
         price: item.price,
         old_price: item.old_price,
         coupon: item.coupon,
+        free_shipping: item.free_shipping,
         discount_pct: item.price && item.old_price && item.old_price > item.price ? Math.round((1 - item.price / item.old_price) * 100) : null
       };
       let productId = null;

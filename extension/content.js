@@ -45,6 +45,15 @@
     return {};
   };
   const imgSrc = el => (el ? el.getAttribute('data-src') || el.currentSrc || el.src : null);
+  // Frete grátis: só quando a loja mostra sem condição ("Frete grátis", "Chegará grátis", "Entrega GRÁTIS").
+  // "Frete grátis acima de R$ 79" e parecidos não contam. É uma leitura de melhor esforço: dá para desmarcar no painel.
+  const FREE = /(frete|envio|entrega|chegar[áa])\s+(?:\w+\s+)?gr[áa]tis(?!\s*(acima|a partir|para compras|em compras|nas compras|em pedidos|para membros|para assinantes|com prime))/i;
+  const freeText = text => FREE.test(String(text || '').replace(/\s+/g, ' '));
+  const freeIn = root => {
+    if (!root) return false;
+    const spots = root.querySelectorAll('[class*="shipping" i], [class*="delivery" i], [class*="frete" i], [data-testid*="shipping" i], [id*="delivery" i]');
+    return [...spots].some(el => freeText(el.textContent));
+  };
 
   // ── Adaptadores por loja ──
   // cards(): elementos de produto em listas/carrosséis · read(card): dados do produto
@@ -64,7 +73,8 @@
           old_price: firstBrl(txt(card.querySelector('[data-testid="price-original"]'))),
           image_url: imgSrc(card.querySelector('img')),
           external_id: (new URL(url).pathname.match(/\/p\/([a-z0-9]+)/i) || [])[1] || null,
-          original_url: url.split('?')[0]
+          original_url: url.split('?')[0],
+          free_shipping: freeText(card.textContent)
         };
       },
       page() {
@@ -81,7 +91,8 @@
               old_price: firstBrl(txt(document.querySelector('[data-testid="price-original"]'))),
               image_url: ld.image_url || meta('og:image'),
               external_id: (location.pathname.match(/\/p\/([a-z0-9]+)/i) || [])[1],
-              original_url: location.origin + location.pathname
+              original_url: location.origin + location.pathname,
+              free_shipping: freeIn(document)
             };
           }
         };
@@ -101,7 +112,8 @@
           old_price: money(txt(card.querySelector('.a-price.a-text-price .a-offscreen'))),
           image_url: imgSrc(card.querySelector('img.s-image')),
           external_id: asin,
-          original_url: `https://www.amazon.com.br/dp/${asin}`
+          original_url: `https://www.amazon.com.br/dp/${asin}`,
+          free_shipping: freeText(card.textContent)
         };
       },
       page() {
@@ -119,7 +131,8 @@
               old_price: money(txt([...document.querySelectorAll('.basisPrice .a-offscreen, [data-a-strike="true"] .a-offscreen')].find(e => e.textContent.trim()))),
               image_url: img ? (img.getAttribute('data-old-hires') || img.src) : meta('og:image'),
               external_id: asin.toUpperCase(),
-              original_url: `https://www.amazon.com.br/dp/${asin.toUpperCase()}`
+              original_url: `https://www.amazon.com.br/dp/${asin.toUpperCase()}`,
+              free_shipping: freeText((document.querySelector('#deliveryBlockMessage, #mir-layout-DELIVERY_BLOCK') || {}).textContent)
             };
           }
         };
@@ -142,7 +155,8 @@
           old_price: money(txt(card.querySelector('s .andes-money-amount__fraction, .andes-money-amount--previous .andes-money-amount__fraction'))),
           image_url: imgSrc(card.querySelector('img')),
           external_id: id ? 'MLB' + id : null,
-          original_url: url.split('#')[0]
+          original_url: url.split('#')[0],
+          free_shipping: freeText(card.textContent)
         };
       },
       page() {
@@ -161,7 +175,8 @@
               old_price: money(txt(document.querySelector('.ui-pdp-price__original-value .andes-money-amount__fraction'))),
               image_url: ld.image_url || meta('og:image'),
               external_id: 'MLB' + id,
-              original_url: location.origin + location.pathname
+              original_url: location.origin + location.pathname,
+              free_shipping: freeIn(document)
             };
           }
         };
@@ -184,7 +199,8 @@
           price: firstBrl(txt(card)),
           image_url: imgSrc(img),
           external_id: m[2],
-          original_url: url.split('?')[0]
+          original_url: url.split('?')[0],
+          free_shipping: freeText(card.textContent)
         };
       },
       page() {
@@ -200,7 +216,8 @@
               price: ld.price,
               image_url: ld.image_url || meta('og:image'),
               external_id: m[2] || m[4],
-              original_url: location.origin + location.pathname
+              original_url: location.origin + location.pathname,
+              free_shipping: freeIn(document)
             };
           }
         };

@@ -197,6 +197,8 @@ function itemCard(item) {
         ${item.marketplace === 'mercadolivre' ? `<div><label class="lbl">Link de afiliado (barra do ML)</label>
           <input type="url" data-link="${esc(item.key)}" placeholder="https://mercadolivre.com/sec/…" value="${esc(item.affiliate_url || '')}"></div>` : ''}
         ${couponSelect(item)}
+        <label class="muted" style="display:flex;align-items:center;gap:.35rem;font-size:12px">
+          <input class="check" type="checkbox" data-free="${esc(item.key)}"${item.free_shipping ? ' checked' : ''}> 🚚 Frete grátis</label>
       </div>
     </article>`;
 }
@@ -337,6 +339,8 @@ main.addEventListener('change', async event => {
     await saveCaptured(state.captured.map(i => ({...i, selected: t.checked})));
   } else if (t.dataset.sel) {
     await saveCaptured(state.captured.map(i => (i.key === t.dataset.sel ? {...i, selected: t.checked} : i)));
+  } else if (t.dataset.free) {
+    await saveCaptured(state.captured.map(i => (i.key === t.dataset.free ? {...i, free_shipping: t.checked} : i)));
   } else if (t.dataset.coupon) {
     await saveCaptured(state.captured.map(i => (i.key === t.dataset.coupon ? {...i, coupon: t.value} : i)));
   } else if (t.dataset.link) {
@@ -356,7 +360,8 @@ $('send').addEventListener('click', async () => {
   try {
     const results = await addProducts(state.session, items.map(i => ({
       marketplace: i.marketplace, title: i.title, price: i.price, old_price: i.old_price, image_url: i.image_url,
-      external_id: i.external_id, original_url: i.original_url, affiliate_url: i.affiliate_url || null, coupon: i.coupon || null
+      external_id: i.external_id, original_url: i.original_url, affiliate_url: i.affiliate_url || null, coupon: i.coupon || null,
+      free_shipping: Boolean(i.free_shipping)
     })), {campaignId});
     // Sai da lista o que foi salvo (e, com campanha, o que entrou na fila)
     const done = new Set(items.filter((item, n) => results[n] && results[n].ok && (!campaignId || results[n].queued)).map(i => i.key));
