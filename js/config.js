@@ -5,5 +5,7 @@ window.OFERTIVA_CONFIG = {
   supabaseUrl: 'https://hjrqulvsxlxcpgmznfdm.supabase.co',
   supabaseKey: 'sb_publishable_IeGlb1Mch3c-fyQfhoQePg_13gYpiFi',
   // Endereço do servidor de envio (pasta server/). Local: http://localhost:8080 · Produção: URL do Railway
-  serverUrl: (['localhost', '127.0.0.1'].includes(location.hostname)) ? 'http://localhost:8080' : ''
+  serverUrl: (['localhost', '127.0.0.1'].includes(location.hostname))
+    ? 'http://localhost:8080'
+    : 'https://ofertiva-production.up.railway.app'
 };
