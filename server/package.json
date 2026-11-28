@@ -10,7 +10,7 @@
     "dev": "node --env-file=.env --watch src/index.js"
   },
   "engines": {
-    "node": ">=20"
+    "node": "22.x"
   },
   "dependencies": {
     "@supabase/supabase-js": "2.119.2",

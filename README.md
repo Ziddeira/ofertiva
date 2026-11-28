@@ -30,7 +30,7 @@ Sem `js/config.js` preenchido, o painel roda em **modo demonstração** (dados n
 
 ## Servidor de envio (`server/`)
 
-Node 20+, roda 24h para manter o WhatsApp conectado. A sessão fica salva no banco (`whatsapp_auth`), então sobrevive a reinícios.
+Node 22+, roda 24h para manter o WhatsApp conectado. A sessão fica salva no banco (`whatsapp_auth`), então sobrevive a reinícios.
 
 ```bash
 cd server
