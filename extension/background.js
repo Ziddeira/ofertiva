@@ -90,7 +90,7 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
       return false;
     }
     // Em desenvolvimento (painel local) a extensão fala com o servidor local
-    const serverUrl = origin === 'http://localhost:5187' && server_url === 'http://localhost:8080' ? server_url : null;
+    const serverUrl = origin === 'http://localhost:5187' && server_url === 'http://localhost:8090' ? server_url : null;
     chrome.storage.local.set({session: {token, email, store_id, serverUrl}})
       .then(() => sendResponse({ok: true}));
     return true;

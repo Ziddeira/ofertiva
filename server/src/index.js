@@ -9,6 +9,7 @@ import {credentialStatus, deleteCredential, loadCredential, saveCredential} from
 import * as shopee from './shopee.js';
 import {startScheduler} from './scheduler.js';
 import * as ext from './extension.js';
+import {runBot} from './bots.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -90,7 +91,46 @@ async function requireExt(req) {
   return owner;
 }
 
+// Valida os filtros de um bot vindos do painel (para o "Testar filtros")
+function botFromBody(body) {
+  const keywords = (Array.isArray(body.keywords) ? body.keywords : String(body.keywords || '').split(','))
+    .map(k => String(k).trim().slice(0, 60)).filter(Boolean).slice(0, 20);
+  if (!keywords.length) throw new HttpError(400, 'Informe pelo menos uma palavra-chave.');
+  const n = (v, d = null) => (v === '' || v == null || !isFinite(Number(v)) ? d : Number(v));
+  return {
+    keywords,
+    sort: ['vendidos', 'comissao', 'relevancia', 'menor_preco', 'maior_preco'].includes(body.sort) ? body.sort : 'vendidos',
+    min_commission: Math.max(0, n(body.min_commission, 0)),
+    min_discount: Math.max(0, n(body.min_discount, 0)),
+    min_price: n(body.min_price),
+    max_price: n(body.max_price),
+    min_sales: Math.max(0, n(body.min_sales, 0)),
+    per_run: Math.min(50, Math.max(1, n(body.per_run, 10)))
+  };
+}
+
 const routes = [
+  // ── Bot por nicho ──
+  ['POST', /^\/bots\/preview$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    try {
+      return await runBot({...botFromBody(body), store_id: storeId, user_id: user.id, campaign_id: null}, {dryRun: true});
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
+  ['POST', /^\/bots\/([^/]+)\/run$/, async ({user, params}) => {
+    if (!UUID.test(params[0])) throw new HttpError(400, 'Bot inválido.');
+    const [bot] = must(await db.from('niche_bots').select('*').eq('id', params[0]).eq('user_id', user.id).limit(1));
+    if (!bot) throw new HttpError(404, 'Bot não encontrado.');
+    try {
+      return await runBot(bot);
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
   // ── Extensão do Chrome ──
   ['POST', /^\/extension\/token$/, async ({user, body}) => {
     const storeId = await ownedStore(user, body.store_id);

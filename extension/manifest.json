@@ -30,7 +30,7 @@
   ],
   "host_permissions": [
     "https://ofertiva-production.up.railway.app/*",
-    "http://localhost:8080/*",
+    "http://localhost:8090/*",
     "https://associados.amazon.com.br/*",
     "https://*.amazon.com.br/*",
     "https://*.magazineluiza.com.br/*",

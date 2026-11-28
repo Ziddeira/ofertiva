@@ -36,7 +36,7 @@ Node 22+, roda 24h para manter o WhatsApp conectado. A sessão fica salva no ban
 cd server
 cp .env.example .env   # preencha SUPABASE_SERVICE_ROLE_KEY (chave secreta, NUNCA no front nem no git)
 npm install
-npm run dev            # http://localhost:8080/health
+npm run dev            # http://localhost:8090/health
 ```
 
 **Deploy no Railway:** New Project → Deploy from GitHub repo → `ofertiva`, com **Root Directory = `server`**.

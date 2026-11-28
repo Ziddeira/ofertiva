@@ -3,6 +3,7 @@
 import {db, must} from './db.js';
 import {sendToDestinations, sessionStatus} from './whatsapp.js';
 import {DEFAULT_TEMPLATE, renderTemplate} from './template.js';
+import {runDueBots} from './bots.js';
 
 const TICK_MS = 30000;
 const WEEKDAYS = {Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6};
@@ -81,10 +82,18 @@ async function processCampaign(campaign) {
   console.log(`[campanha] ${campaign.id} → ${status}${error ? ': ' + error : ''}`);
 }
 
+const BOTS_EVERY_MS = 5 * 60000;
+let lastBotsCheck = 0;
+
 async function tick() {
   if (running) return;
   running = true;
   try {
+    // Bots por nicho: confere a cada 5 min se algum precisa rodar
+    if (Date.now() - lastBotsCheck >= BOTS_EVERY_MS) {
+      lastBotsCheck = Date.now();
+      await runDueBots().catch(err => console.error('[bots]', err.message));
+    }
     const campaigns = must(await db.from('campaigns').select('*').eq('active', true));
     for (const campaign of campaigns) {
       await processCampaign(campaign).catch(err => console.error('[campanha]', campaign.id, err.message));

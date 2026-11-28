@@ -303,7 +303,7 @@
     modelos: {title: 'Modelos de mensagem', render: renderTemplates},
     campanhas: {title: 'Campanhas', render: renderCampaigns},
     whatsapp: {title: 'WhatsApp e grupos', render: renderWhatsApp},
-    'bot-nicho': {title: 'Bot por nicho', render: () => renderSoon('bot-nicho')},
+    'bot-nicho': {title: 'Bot por nicho', render: renderBots},
     espelhamento: {title: 'Espelhamento de grupos', render: () => renderSoon('espelhamento')},
     lojas: {title: 'Contas de afiliado', render: renderAccounts},
     extensao: {title: 'Extensão do Chrome', render: renderExtension},
@@ -1729,6 +1729,176 @@
         await api.remove('campaign_queue', b.dataset.qdel);
         b.closest('li').remove();
         toast('Removido da fila.');
+      });
+    }
+  }
+
+  // ───────────────────────── Bot por nicho ─────────────────────────
+  const BOT_SORTS = [['vendidos', 'Mais vendidos'], ['comissao', 'Maior comissão'], ['relevancia', 'Relevância'], ['menor_preco', 'Menor preço'], ['maior_preco', 'Maior preço']];
+  const BOT_EVERY = [[1, 'A cada 1 hora'], [2, 'A cada 2 horas'], [3, 'A cada 3 horas'], [6, 'A cada 6 horas'], [12, 'A cada 12 horas'], [24, 'Uma vez por dia']];
+
+  async function renderBots(selectedId) {
+    if (api.demo || !SERVER_URL) {
+      view.innerHTML = `${demoNotice()}<div class="notice"><i class="fas fa-plug" aria-hidden="true"></i><div>O bot precisa do Supabase e do servidor configurados.</div></div>`;
+      return;
+    }
+    const [bots, campaigns] = await Promise.all([
+      api.list('niche_bots', {store_id: state.storeId}, 'created_at', true),
+      api.list('campaigns', {store_id: state.storeId}, 'created_at', true)
+    ]);
+    const current = selectedId === '__new' ? null : bots.find(b => b.id === selectedId) || bots[0] || null;
+    const b = current || {
+      name: '', keywords: [], sort: 'vendidos', min_commission: 5, min_discount: 10, min_price: null, max_price: null,
+      min_sales: 50, per_run: 10, every_hours: 6, active: true, campaign_id: campaigns.length ? campaigns[0].id : null
+    };
+    const num = v => (v == null ? '' : esc(String(v).replace('.', ',')));
+
+    view.innerHTML = `
+      <p class="view-intro">O bot busca ofertas na <strong>Shopee</strong> com as suas palavras-chave, aplica os filtros e coloca na fila da campanha
+        só produtos que ainda não passaram por ela. Ele roda sozinho no intervalo escolhido.</p>
+
+      <section class="panel campaign-switch">
+        <div class="field" style="flex:1 1 240px">
+          <label for="bot-pick">Bot</label>
+          <select class="select" id="bot-pick">
+            ${bots.map(x => `<option value="${esc(x.id)}"${current && x.id === current.id ? ' selected' : ''}>${esc(x.name)}${x.active ? '' : ' (pausado)'}</option>`).join('')}
+            <option value="__new"${current ? '' : ' selected'}>+ Novo bot</option>
+          </select>
+        </div>
+        ${current ? `<span class="tag ${current.active ? 'tag-ok' : 'tag-off'}">${current.active ? '● Ativo' : 'Pausado'}</span>` : ''}
+      </section>
+
+      ${!campaigns.length ? `<div class="notice"><i class="fas fa-bolt" aria-hidden="true"></i>
+        <div>Crie uma <a href="#/campanhas" style="color:var(--brand)">campanha</a> primeiro: o bot abastece a fila dela.</div></div>` : ''}
+
+      <div class="two-col">
+        <section class="panel">
+          <h2>${current ? 'Configuração' : 'Novo bot'}</h2>
+          ${current && current.last_run_at ? `<p>Última rodada: ${esc(new Date(current.last_run_at).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}))} · ${esc(current.last_result || '')}</p>` : '<p>Defina o nicho e os filtros. Use "Testar filtros" para ver o que entraria antes de salvar.</p>'}
+          <form id="bot-form" class="form-grid" novalidate>
+            <div class="field full"><label for="bf-name">Nome</label>
+              <input class="input" id="bf-name" maxlength="80" required placeholder="Ex.: Beleza e maquiagem" value="${esc(b.name)}"></div>
+            <div class="field full"><label for="bf-kw">Palavras-chave (separe por vírgula)</label>
+              <input class="input" id="bf-kw" maxlength="600" required placeholder="Ex.: batom, base líquida, paleta de sombras" value="${esc((b.keywords || []).join(', '))}">
+              <small>O bot alterna entre elas a cada rodada.</small></div>
+            <div class="field"><label for="bf-sort">Priorizar</label>
+              <select class="select" id="bf-sort">${BOT_SORTS.map(([v, l]) => `<option value="${v}"${v === b.sort ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+            <div class="field"><label for="bf-comm">Comissão mínima (%)</label>
+              <input class="input" id="bf-comm" inputmode="decimal" value="${num(b.min_commission)}"></div>
+            <div class="field"><label for="bf-disc">Desconto mínimo (%)</label>
+              <input class="input" id="bf-disc" inputmode="numeric" value="${num(b.min_discount)}"></div>
+            <div class="field"><label for="bf-sales">Vendas mínimas</label>
+              <input class="input" id="bf-sales" inputmode="numeric" value="${num(b.min_sales)}"></div>
+            <div class="field"><label for="bf-pmin">Preço mínimo (R$)</label>
+              <input class="input" id="bf-pmin" inputmode="decimal" placeholder="Opcional" value="${num(b.min_price)}"></div>
+            <div class="field"><label for="bf-pmax">Preço máximo (R$)</label>
+              <input class="input" id="bf-pmax" inputmode="decimal" placeholder="Opcional" value="${num(b.max_price)}"></div>
+            <div class="field full"><label for="bf-camp">Abastecer a fila da campanha</label>
+              <select class="select" id="bf-camp">${campaigns.map(c => `<option value="${esc(c.id)}"${c.id === b.campaign_id ? ' selected' : ''}>${esc(c.name)}</option>`).join('') || '<option value="">Nenhuma campanha</option>'}</select></div>
+            <div class="field"><label for="bf-per">Produtos por rodada</label>
+              <input class="input" id="bf-per" type="number" min="1" max="50" value="${esc(b.per_run)}"></div>
+            <div class="field"><label for="bf-every">Frequência</label>
+              <select class="select" id="bf-every">${BOT_EVERY.map(([v, l]) => `<option value="${v}"${v === b.every_hours ? ' selected' : ''}>${l}</option>`).join('')}</select></div>
+            <div class="field full"><label class="switch" style="margin-top:0"><input type="checkbox" id="bf-active"${b.active ? ' checked' : ''}> <span>Bot ativo (roda sozinho)</span></label></div>
+            <div class="form-actions full">
+              <button class="btn" type="submit"><i class="fas fa-floppy-disk" aria-hidden="true"></i> ${current ? 'Salvar' : 'Criar bot'}</button>
+              <button class="btn btn-outline" type="button" id="bf-test"><i class="fas fa-flask" aria-hidden="true"></i> Testar filtros</button>
+              ${current ? '<button class="btn btn-outline" type="button" id="bf-run"><i class="fas fa-play" aria-hidden="true"></i> Rodar agora</button>' : ''}
+              ${current ? '<button class="btn btn-danger" type="button" id="bf-del"><i class="fas fa-trash" aria-hidden="true"></i> Excluir</button>' : ''}
+            </div>
+          </form>
+        </section>
+
+        <section class="panel">
+          <h2>Resultado</h2>
+          <div id="bot-out"><p>Clique em <strong>Testar filtros</strong> para ver os produtos que o bot escolheria agora.</p></div>
+        </section>
+      </div>`;
+
+    $('bot-pick').addEventListener('change', e => renderBots(e.target.value));
+
+    const read = () => ({
+      name: $('bf-name').value.trim(),
+      keywords: $('bf-kw').value.split(',').map(k => k.trim()).filter(Boolean).slice(0, 20),
+      sort: $('bf-sort').value,
+      min_commission: toNumber($('bf-comm').value) || 0,
+      min_discount: Math.round(toNumber($('bf-disc').value) || 0),
+      min_sales: Math.round(toNumber($('bf-sales').value) || 0),
+      min_price: toNumber($('bf-pmin').value),
+      max_price: toNumber($('bf-pmax').value),
+      campaign_id: $('bf-camp').value || null,
+      per_run: Math.min(50, Math.max(1, parseInt($('bf-per').value, 10) || 10)),
+      every_hours: parseInt($('bf-every').value, 10),
+      active: $('bf-active').checked
+    });
+
+    const showItems = (out, title) => {
+      $('bot-out').innerHTML = `<p><strong>${esc(title)}</strong> ${esc(out.message || '')}</p>
+        ${out.items && out.items.length ? `<ol class="queue-list">${out.items.map((p, n) => `
+          <li><span class="q-pos">${n + 1}</span>
+            ${p.image_url ? `<img src="${esc(p.image_url)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="thumb"></span>'}
+            <span class="q-title">${esc(p.title)}<small>${esc(AF.brl(p.price))}${p.discount_pct ? ` · -${esc(p.discount_pct)}%` : ''}${p.commission_rate != null ? ` · comissão ${esc(pct(p.commission_rate))}` : ''}${p.keyword ? ` · “${esc(p.keyword)}”` : ''}</small></span>
+            <a class="icon-btn" href="${esc(p.affiliate_url || p.original_url)}" target="_blank" rel="noopener noreferrer" aria-label="Abrir"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i></a>
+          </li>`).join('')}</ol>` : '<div class="empty"><i class="fas fa-filter" aria-hidden="true"></i>Nenhum produto passou nos filtros. Tente afrouxar a comissão, o desconto ou as vendas mínimas.</div>'}`;
+    };
+
+    $('bf-test').addEventListener('click', async e => {
+      const btn = e.currentTarget;
+      const bot = read();
+      if (!bot.keywords.length) return toast('Informe as palavras-chave.', 'error');
+      btn.disabled = true;
+      $('bot-out').innerHTML = '<p><span class="spinner" aria-hidden="true"></span> Buscando na Shopee…</p>';
+      try {
+        const out = await server('/bots/preview', {body: {...bot, store_id: state.storeId}});
+        if (out.ok === false) throw new Error(out.error);
+        showItems(out, 'Prévia:');
+      } catch (error) {
+        $('bot-out').innerHTML = `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(error.message)}</div></div>`;
+      }
+      btn.disabled = false;
+    });
+
+    $('bot-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const bot = read();
+      if (!bot.name) return toast('Dê um nome ao bot.', 'error');
+      if (!bot.keywords.length) return toast('Informe pelo menos uma palavra-chave.', 'error');
+      if (!bot.campaign_id) return toast('Escolha a campanha que o bot vai abastecer.', 'error');
+      if (bot.min_price != null && bot.max_price != null && bot.min_price > bot.max_price) return toast('O preço mínimo está maior que o máximo.', 'error');
+      try {
+        const saved = current ? await api.update('niche_bots', current.id, bot)
+          : await api.insert('niche_bots', {...bot, store_id: state.storeId});
+        toast(current ? 'Bot salvo!' : 'Bot criado! Ele roda em até 5 minutos.');
+        renderBots(saved.id);
+      } catch (error) {
+        toast('Erro ao salvar: ' + (error.message || ''), 'error');
+      }
+    });
+
+    const run = $('bf-run');
+    if (run) {
+      run.addEventListener('click', async () => {
+        run.disabled = true;
+        $('bot-out').innerHTML = '<p><span class="spinner" aria-hidden="true"></span> Rodando o bot…</p>';
+        try {
+          const out = await server(`/bots/${current.id}/run`);
+          if (out.ok === false) throw new Error(out.error);
+          showItems(out, 'Rodada concluída:');
+          toast(out.message || 'Rodada concluída.');
+        } catch (error) {
+          $('bot-out').innerHTML = `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(error.message)}</div></div>`;
+        }
+        run.disabled = false;
+      });
+    }
+
+    const del = $('bf-del');
+    if (del) {
+      del.addEventListener('click', async () => {
+        if (!confirm(`Excluir o bot "${current.name}"? Os produtos que ele já colocou na fila continuam lá.`)) return;
+        await api.remove('niche_bots', current.id);
+        toast('Bot excluído.');
+        renderBots('__new');
       });
     }
   }
