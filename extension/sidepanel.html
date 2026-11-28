@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Ofertiva</title>
+  <link rel="stylesheet" href="sidepanel.css">
+</head>
+<body>
+  <header class="top">
+    <img src="icons/icon48.png" alt="" width="30" height="30">
+    <div class="brand">
+      <strong>Ofer<span>tiva</span> <em id="version"></em></strong>
+      <small id="who">Capture e organize suas ofertas</small>
+    </div>
+    <button class="icon" type="button" id="open-panel" title="Abrir o painel da Ofertiva" aria-label="Abrir o painel">↗</button>
+  </header>
+
+  <main id="main"><p class="muted pad">Carregando…</p></main>
+
+  <footer class="bottom" id="bottom" hidden>
+    <label class="lbl" for="dest">Enviar para</label>
+    <select id="dest"></select>
+    <button class="btn" type="button" id="send" disabled>Enviar</button>
+    <div id="result"></div>
+  </footer>
+
+  <script type="module" src="sidepanel.js"></script>
+</body>
+</html>

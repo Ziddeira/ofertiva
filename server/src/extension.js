@@ -40,16 +40,20 @@ export async function tokenOwner(header) {
 }
 
 export async function context({userId, storeId, email}) {
-  const [stores, accounts, campaigns] = await Promise.all([
+  const today = new Date().toISOString().slice(0, 10);
+  const [stores, accounts, campaigns, coupons] = await Promise.all([
     db.from('stores').select('id, name').eq('id', storeId).eq('user_id', userId).limit(1),
     db.from('affiliate_accounts').select('marketplace, identifier').eq('store_id', storeId),
-    db.from('campaigns').select('id, name, active').eq('store_id', storeId).order('created_at')
+    db.from('campaigns').select('id, name, active').eq('store_id', storeId).order('created_at'),
+    db.from('coupons').select('marketplace, code, discount, expires_at').eq('store_id', storeId).eq('active', true)
+      .or(`expires_at.is.null,expires_at.gte.${today}`).order('created_at', {ascending: false})
   ]);
   return {
     email,
     store: must(stores)[0] || null,
     accounts: Object.fromEntries(must(accounts).map(a => [a.marketplace, a.identifier])),
-    campaigns: must(campaigns)
+    campaigns: must(campaigns),
+    coupons: must(coupons)
   };
 }
 
@@ -117,7 +121,8 @@ function cleanItem(raw) {
     image_url: image && image.protocol === 'https:' ? image.href.slice(0, 2000) : null,
     price: num(raw.price),
     old_price: num(raw.old_price),
-    affiliate_url: raw.affiliate_url ? String(raw.affiliate_url).slice(0, 2000) : null
+    affiliate_url: raw.affiliate_url ? String(raw.affiliate_url).slice(0, 2000) : null,
+    coupon: raw.coupon ? String(raw.coupon).replace(/\s+/g, '').toUpperCase().slice(0, 60) : null
   };
 }
 
@@ -153,6 +158,7 @@ export async function addProducts({userId, storeId}, rawItems, campaignId) {
         image_url: item.image_url,
         price: item.price,
         old_price: item.old_price,
+        coupon: item.coupon,
         discount_pct: item.price && item.old_price && item.old_price > item.price ? Math.round((1 - item.price / item.old_price) * 100) : null
       };
       let productId = null;

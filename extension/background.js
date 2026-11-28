@@ -1,6 +1,74 @@
-// Recebe a conexão vinda do painel da Ofertiva (só das origens permitidas) e guarda a sessão.
+// Service worker da extensão:
+// - clicar no ícone abre o painel lateral
+// - guarda a lista de produtos capturados (botões nas páginas das lojas)
+// - recebe a conexão vinda do painel da Ofertiva (só das origens permitidas)
 import {CONFIG} from './config.js';
 
+const MAX_CAPTURED = 500;
+
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true}).catch(() => {});
+});
+chrome.runtime.onStartup.addListener(() => {
+  chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true}).catch(() => {});
+});
+
+async function getCaptured() {
+  const {captured} = await chrome.storage.local.get('captured');
+  return Array.isArray(captured) ? captured : [];
+}
+
+async function updateBadge(list) {
+  const n = (list || await getCaptured()).length;
+  await chrome.action.setBadgeBackgroundColor({color: '#ffc727'});
+  await chrome.action.setBadgeTextColor?.({color: '#1d1400'});
+  await chrome.action.setBadgeText({text: n ? String(n) : ''});
+}
+
+// Mensagens internas (content script e painel lateral)
+chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
+  (async () => {
+    if (message.type === 'toggleCapture') {
+      const list = await getCaptured();
+      const i = list.findIndex(x => x.key === message.item.key);
+      let captured;
+      if (i >= 0) {
+        list.splice(i, 1);
+        captured = false;
+      } else {
+        list.unshift({...message.item, capturedAt: Date.now(), coupon: ''});
+        list.length = Math.min(list.length, MAX_CAPTURED);
+        captured = true;
+      }
+      await chrome.storage.local.set({captured: list});
+      await updateBadge(list);
+      sendResponse({captured});
+      return;
+    }
+    if (message.type === 'addMany') {
+      const list = await getCaptured();
+      let added = 0;
+      for (const item of message.items.slice().reverse()) {
+        if (list.some(x => x.key === item.key)) continue;
+        list.unshift({...item, capturedAt: Date.now(), coupon: ''});
+        added += 1;
+      }
+      list.length = Math.min(list.length, MAX_CAPTURED);
+      await chrome.storage.local.set({captured: list});
+      await updateBadge(list);
+      sendResponse({added});
+      return;
+    }
+    sendResponse(null);
+  })();
+  return true;
+});
+
+chrome.storage.onChanged.addListener(changes => {
+  if (changes.captured) updateBadge(changes.captured.newValue || []);
+});
+
+// Conexão vinda do painel web
 chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => {
   const origin = sender.origin || (sender.url ? new URL(sender.url).origin : '');
   if (!CONFIG.allowedOrigins.includes(origin)) {
