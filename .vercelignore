@@ -1,0 +1,5 @@
+# O Vercel publica só o site estático. O servidor roda no Railway.
+server/
+supabase/
+.env*
+README.md
