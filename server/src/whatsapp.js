@@ -137,7 +137,11 @@ export async function syncGroups(instanceId) {
   if (!session || session.status !== 'connected') {
     throw Object.assign(new Error('WhatsApp não está conectado.'), {status: 409});
   }
-  const {instance, sock} = session;
+  const {sock} = session;
+  // Lê o dono atual no banco (a conexão pode ter sido transferida de conta/loja)
+  const [instance] = must(await db.from('whatsapp_instances').select('id, user_id, store_id').eq('id', instanceId).limit(1));
+  if (!instance) throw Object.assign(new Error('Conexão não encontrada.'), {status: 404});
+  session.instance = {...session.instance, ...instance};
   const groups = Object.values(await sock.groupFetchAllParticipating());
   const rows = groups.map(g => ({
     user_id: instance.user_id,
