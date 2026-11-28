@@ -4,42 +4,90 @@
 (function () {
   'use strict';
 
+  // links: endereços oficiais de cada programa (conferidos em nov/2026).
+  // steps: passo a passo exibido em "Como conseguir" (HTML fixo, escrito aqui).
   const MARKETPLACES = {
     amazon: {
       label: 'Amazon',
+      program: 'Associados Amazon',
       color: '#ff9900',
-      field: 'Tag de associado',
+      field: 'Tag de associado (ID de rastreamento)',
       placeholder: 'seutag-20',
-      help: 'Encontre em Associados Amazon → Gerenciar IDs de rastreamento. Termina em "-20".',
+      help: 'Termina em "-20", por exemplo <b>seunome-20</b>.',
       pattern: /^[a-z0-9-]{3,}-2\d$/i,
-      ready: true
+      ready: true,
+      links: [
+        {label: 'Entrar / cadastrar no Associados', url: 'https://associados.amazon.com.br/'},
+        {label: 'Abrir IDs de rastreamento', url: 'https://associados.amazon.com.br/home/account/tag/manage'}
+      ],
+      steps: [
+        'Acesse <b>associados.amazon.com.br</b> e entre com a sua conta da Amazon. Se ainda não for associado, clique em <b>Inscreva-se</b> e preencha o cadastro (perfil, sites/redes onde vai divulgar e dados de pagamento).',
+        'Com o cadastro feito, clique no botão <b>Abrir IDs de rastreamento</b> acima (ou, no painel, clique no seu e-mail no canto superior direito → <b>Gerenciar IDs de rastreamento</b>).',
+        'Copie um dos IDs da lista. Ele termina em <b>-20</b>. Se quiser um ID só para a Ofertiva, clique em <b>Adicionar ID de rastreamento</b> e crie um (ex.: <b>seunome-ofertiva-20</b>).',
+        'Cole o ID no campo acima e clique em <b>Salvar</b>. Pronto: o conversor passa a gerar links com a sua tag.',
+        'Atenção: a Amazon só aprova de vez contas novas que fizerem <b>3 vendas qualificadas em até 180 dias</b>.'
+      ]
     },
     magalu: {
       label: 'Magalu',
+      program: 'Influenciador Magalu',
       color: '#0086ff',
-      field: 'Nome da sua loja no Parceiro Magalu',
+      field: 'Nome da sua loja no Influenciador Magalu',
       placeholder: 'minhaloja',
-      help: 'É o final do endereço magazinevoce.com.br/magazine<b>minhaloja</b>.',
+      help: 'É o final do endereço da sua loja: magazinevoce.com.br/magazine<b>minhaloja</b>.',
       pattern: /^[a-z0-9_-]{2,}$/i,
-      ready: true
+      ready: true,
+      links: [
+        {label: 'Abrir o Influenciador Magalu', url: 'https://www.magazinevoce.com.br/'}
+      ],
+      steps: [
+        'Acesse <b>magazinevoce.com.br</b> (programa oficial <b>Influenciador Magalu</b>) e clique em <b>Cadastrar</b>. É gratuito e só precisa do seu <b>CPF</b>.',
+        'Durante o cadastro você escolhe o <b>nome da sua loja</b>. Ele vira o endereço <b>magazinevoce.com.br/magazine<u>nomedaloja</u></b>.',
+        'Depois do cadastro, abra a sua loja e olhe a barra de endereço do navegador. Copie só o que vem <b>depois de "magazine"</b>. Ex.: em magazinevoce.com.br/magazine<b>ofertasdaju</b>, copie <b>ofertasdaju</b>.',
+        'Cole no campo acima e clique em <b>Salvar</b>. O conversor transforma qualquer link do magazineluiza.com.br em link da sua loja.',
+        'Confira o primeiro link gerado abrindo-o: ele deve mostrar o produto dentro da sua loja.'
+      ]
     },
     shopee: {
       label: 'Shopee',
+      program: 'Shopee Afiliados',
       color: '#ee4d2d',
-      field: 'App ID da API de afiliados',
+      field: 'App ID da Open API de afiliados',
       placeholder: '18300000000',
-      help: 'Em affiliate.shopee.com.br → Open API. O Secret será pedido quando o servidor estiver no ar (Fase 3).',
+      help: 'Só números. O <b>Secret</b> não vai aqui: ele será pedido de forma segura quando a conversão da Shopee entrar no ar (Fase 3).',
       pattern: /^\d{5,}$/,
-      ready: false
+      ready: false,
+      links: [
+        {label: 'Abrir o Shopee Afiliados', url: 'https://affiliate.shopee.com.br/'},
+        {label: 'Abrir a Open API', url: 'https://affiliate.shopee.com.br/open_api'}
+      ],
+      steps: [
+        'Acesse <b>affiliate.shopee.com.br</b>, entre com a sua conta da Shopee e faça a inscrição no <b>Programa de Afiliados</b>. A aprovação pode levar alguns dias.',
+        'Depois de aprovado, clique em <b>Abrir a Open API</b> acima (no painel de afiliados, menu <b>Open API</b>).',
+        'Solicite o acesso à API, se for pedido, e gere as credenciais. Aparecem dois dados: <b>App ID</b> (números) e <b>Secret</b> (senha da API).',
+        'Cole aqui <b>só o App ID</b> e salve. Guarde o Secret com você: <b>não cole o Secret em nenhum outro campo</b>.',
+        'Enquanto a Fase 3 não chega, você pode gerar links manualmente no próprio painel da Shopee (<b>Gerar link</b>) e salvá-los como oferta.'
+      ]
     },
     mercadolivre: {
       label: 'Mercado Livre',
+      program: 'Afiliados e Criadores do Mercado Livre',
       color: '#ffe600',
-      field: 'Etiqueta (nome) do afiliado',
+      field: 'Etiqueta do afiliado',
       placeholder: 'minhaetiqueta',
-      help: 'O Mercado Livre não tem API de afiliados: os links serão gerados pela extensão do Chrome (Fase 5).',
+      help: 'O Mercado Livre não tem API de afiliados: os links serão gerados pela extensão do Chrome da Ofertiva (Fase 5).',
       pattern: /^.{2,}$/,
-      ready: false
+      ready: false,
+      links: [
+        {label: 'Abrir o programa de afiliados', url: 'https://www.mercadolivre.com.br/l/afiliados-home'}
+      ],
+      steps: [
+        'Acesse o <b>Programa de Afiliados e Criadores</b> do Mercado Livre, entre com a sua conta e envie o formulário de inscrição. O cadastro passa por <b>análise</b>.',
+        'Aprovado, aparece a área <b>Afiliados</b> na sua conta do Mercado Livre, com o painel de métricas e o <b>Gerador de links</b>.',
+        'No <b>Gerador de links</b> você escolhe a <b>etiqueta</b> que identifica suas vendas. Copie o nome da etiqueta que vai usar com a Ofertiva.',
+        'Cole a etiqueta no campo acima e salve. Quando a extensão do Chrome estiver pronta, ela usa a sua sessão do Mercado Livre para gerar os links com essa etiqueta.',
+        'Importante: só links criados pelo gerador (ou pela barra de afiliados) contam comissão. Links comuns de produto não contam.'
+      ]
     }
   };
 

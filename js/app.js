@@ -692,22 +692,32 @@
         <p>Com a conta cadastrada, o conversor gera links que pagam comissão para você.</p>
         ${Object.entries(AF.MARKETPLACES).map(([key, m]) => {
           const acc = accounts[key];
-          const tag = !m.ready
-            ? '<span class="tag tag-soon">Em breve</span>'
-            : acc ? '<span class="tag tag-ok"><i class="fas fa-check" aria-hidden="true"></i> Conectada</span>'
-              : '<span class="tag tag-off">Não conectada</span>';
+          const tag = acc && m.ready
+            ? '<span class="tag tag-ok"><i class="fas fa-check" aria-hidden="true"></i> Conectada</span>'
+            : acc ? '<span class="tag tag-soon">Salva · conversão em breve</span>'
+              : !m.ready ? '<span class="tag tag-soon">Conversão em breve</span>'
+                : '<span class="tag tag-off">Não conectada</span>';
+          // m.steps / m.help / m.links são textos fixos definidos em js/affiliate.js
           return `
           <div class="mkt-row">
             <span class="mkt-badge" style="background:${m.color}">${esc(m.label.charAt(0))}</span>
             <div>
-              <strong>${esc(m.label)}</strong>
+              <strong>${esc(m.label)}</strong> <span class="program">${esc(m.program)}</span>
               <form data-mkt="${key}" novalidate>
                 <input class="input" name="identifier" placeholder="${esc(m.placeholder)}" aria-label="${esc(m.field)}"
                   value="${esc(acc ? acc.identifier : '')}" maxlength="200">
                 <button class="btn btn-sm" type="submit">Salvar</button>
                 ${acc ? `<button class="btn btn-danger btn-sm" type="button" data-remove="${esc(acc.id)}">Remover</button>` : ''}
               </form>
-              <p class="help">${esc(m.field)}. ${m.help.replace(/<(?!\/?b>)/g, '&lt;')}</p>
+              <p class="help">${esc(m.field)}. ${m.help}</p>
+              <details class="howto"${acc ? '' : ' open'}>
+                <summary><i class="fas fa-circle-question" aria-hidden="true"></i> Passo a passo: onde conseguir no site ${['magalu', 'mercadolivre'].includes(key) ? 'do' : 'da'} ${esc(m.label)}</summary>
+                <div class="howto-links">
+                  ${m.links.map(l => `<a class="btn btn-outline btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">
+                    <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc(l.label)}</a>`).join('')}
+                </div>
+                <ol>${m.steps.map(s => `<li>${s}</li>`).join('')}</ol>
+              </details>
             </div>
             ${tag}
           </div>`;
