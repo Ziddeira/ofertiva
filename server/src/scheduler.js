@@ -57,10 +57,11 @@ async function processCampaign(campaign) {
 
   const links = must(await db.from('campaign_destinations')
     .select('destination_id, destinations (id, instance_id, channel)').eq('campaign_id', campaign.id));
-  const destinations = links.map(l => l.destinations).filter(d => d && d.channel === 'whatsapp');
+  const destinations = links.map(l => l.destinations).filter(Boolean);
   if (!destinations.length) return;
-  // Sem WhatsApp conectado não consome a fila: espera reconectar
-  if (!destinations.some(d => sessionStatus(d.instance_id) === 'connected')) return;
+  // Campanha com grupos do WhatsApp e o WhatsApp desconectado: não consome a fila, espera reconectar
+  const wa = destinations.filter(d => d.channel === 'whatsapp');
+  if (wa.length && !wa.some(d => sessionStatus(d.instance_id) === 'connected')) return;
 
   const [item] = must(await db.from('campaign_queue')
     .select('id, product_id, coupon_id, products (*), coupons (*)').eq('campaign_id', campaign.id).eq('status', 'pending')

@@ -34,6 +34,12 @@
     return `<img class="${cls}${key === 'amazon' ? ' on-white' : ''}" src="${BRANDS}${file}" alt="" aria-hidden="true">`;
   }
 
+  // Nome do destino com o ícone do canal (grupo do WhatsApp ou canal/grupo do Telegram)
+  const destName = g => {
+    const tg = g.channel === 'telegram';
+    return `<img class="mk-ico ch-ico" src="${BRANDS}${tg ? 'telegram.webp' : 'whatsapp.webp'}" alt="${tg ? 'Telegram' : 'WhatsApp'}" title="${tg ? 'Telegram' : 'WhatsApp'}"> ${esc(g.name)}`;
+  };
+
   // Formatação do WhatsApp (*negrito*, _itálico_, ~riscado~) sobre texto já escapado
   const waFormat = text => esc(text)
     .replace(/\*([^*\n]+)\*/g, '<strong>$1</strong>')
@@ -318,6 +324,7 @@
     modelos: {title: 'Modelos de mensagem', render: renderTemplates},
     campanhas: {title: 'Campanhas', render: renderCampaigns},
     whatsapp: {title: 'WhatsApp e grupos', render: renderWhatsApp},
+    telegram: {title: 'Telegram e canais', render: renderTelegram},
     'bot-nicho': {title: 'Bot por nicho', render: renderBots},
     espelhamento: {title: 'Espelhamento de grupos', render: renderMirrors},
     lojas: {title: 'Contas de afiliado', render: renderAccounts},
@@ -387,8 +394,8 @@
       {done: accounts > 0, title: 'Cadastre suas contas de afiliado', sub: 'Tag da Amazon, loja do Magalu…', href: '#/lojas'},
       {done: products > 0, title: 'Converta seu primeiro link', sub: 'Gere o link de afiliado e salve a oferta.', href: '#/conversor'},
       {done: templates > 0, title: 'Ajuste o modelo de mensagem', sub: 'Defina como a oferta aparece no grupo.', href: '#/modelos'},
-      {done: instances > 0, title: 'Conecte seu WhatsApp', sub: 'Leia o QR code com o celular do chip da operação.', href: '#/whatsapp'},
-      {done: campaigns > 0, title: 'Crie uma campanha', sub: 'Disponível em breve.', href: '#/campanhas'}
+      {done: instances > 0 || destinations > 0, title: 'Conecte o WhatsApp ou o Telegram', sub: 'QR code no WhatsApp ou um bot no Telegram.', href: '#/whatsapp'},
+      {done: campaigns > 0, title: 'Crie uma campanha', sub: 'A fila publica sozinha nos horários que você escolher.', href: '#/campanhas'}
     ];
     const done = steps.filter(x => x.done).length;
 
@@ -1124,6 +1131,177 @@
     });
   }
 
+  // ───────────────────────── Telegram ─────────────────────────
+  async function renderTelegram() {
+    if (api.demo || !SERVER_URL) {
+      view.innerHTML = `${demoNotice()}<div class="notice"><i class="fas fa-plug" aria-hidden="true"></i>
+        <div>O Telegram precisa do Supabase e do servidor de envio configurados em <code>js/config.js</code>.</div></div>`;
+      return;
+    }
+    const {bot} = await server(`/telegram?store_id=${encodeURIComponent(state.storeId)}`, {method: 'GET'});
+    if (!bot) {
+      renderTelegramConnect();
+      return;
+    }
+
+    // Busca canais em que o bot entrou desde a última visita
+    await server('/telegram/sync', {body: {store_id: state.storeId}}).catch(error => toast(error.message, 'error'));
+    const chats = await api.list('destinations', {store_id: state.storeId, channel: 'telegram'}, 'name', true);
+    const user = '@' + bot.username;
+
+    view.innerHTML = `
+      <section class="panel wa-status">
+        <div>
+          <span class="tag tag-ok"><i class="fas fa-circle" aria-hidden="true" style="font-size:.5rem"></i> Conectado</span>
+          <h2 style="margin-top:.5rem"><a href="https://t.me/${esc(bot.username)}" target="_blank" rel="noopener" style="color:inherit">${esc(user)}</a></h2>
+          <p>${chats.length} canal${chats.length === 1 ? '' : 'is'} ou grupo${chats.length === 1 ? '' : 's'} encontrado${chats.length === 1 ? '' : 's'}. Marque os que devem receber ofertas.</p>
+        </div>
+        <div class="form-actions" style="margin-top:0">
+          <button class="btn btn-outline btn-sm" type="button" id="tg-sync"><i class="fas fa-rotate" aria-hidden="true"></i> Atualizar canais</button>
+          <button class="btn btn-danger btn-sm" type="button" id="tg-logout"><i class="fas fa-link-slash" aria-hidden="true"></i> Desconectar</button>
+        </div>
+      </section>
+
+      <div class="two-col">
+        <section class="panel">
+          <h2>Adicione o bot onde você publica</h2>
+          <ol class="wa-steps">
+            <li><strong>Canal:</strong> abra o canal → <strong>Administradores</strong> → <strong>Adicionar administrador</strong>, procure <strong>${esc(user)}</strong> e deixe ligada a permissão <strong>Publicar mensagens</strong>.</li>
+            <li><strong>Grupo:</strong> abra o grupo → <strong>Adicionar membros</strong> e procure <strong>${esc(user)}</strong> (como administrador é melhor).</li>
+            <li>Volte aqui e clique em <strong>Atualizar canais</strong>.</li>
+          </ol>
+          <form id="tg-add" class="form-grid" novalidate style="margin-top:1rem">
+            <div class="field full"><label for="tg-chat">Não apareceu? Informe o @ ou o link do canal</label>
+              <input class="input" id="tg-chat" maxlength="120" placeholder="@meucanal ou t.me/meucanal" autocomplete="off"></div>
+            <div class="form-actions full" style="margin-top:0"><button class="btn btn-outline" type="submit"><i class="fas fa-plus" aria-hidden="true"></i> Adicionar canal</button></div>
+          </form>
+        </section>
+
+        <section class="panel">
+          <h2>Canais e grupos</h2>
+          ${chats.length ? `<ul class="group-list">${chats.map(g => `
+            <li>
+              <label><input type="checkbox" data-group="${esc(g.id)}"${g.active ? ' checked' : ''}> <span>${esc(g.name)}</span></label>
+              <button class="btn btn-outline btn-sm" type="button" data-test="${esc(g.id)}">Enviar teste</button>
+            </li>`).join('')}
+          </ul>` : `<div class="empty"><img class="soon-logo" src="${BRANDS}telegram.webp" alt="" width="40" height="40">
+            Nenhum canal ainda. Adicione ${esc(user)} a um canal ou grupo e clique em "Atualizar canais".</div>`}
+        </section>
+      </div>`;
+
+    $('tg-sync').addEventListener('click', async event => {
+      event.currentTarget.disabled = true;
+      try {
+        const {count} = await server('/telegram/sync', {body: {store_id: state.storeId}});
+        toast(`${count} canal${count === 1 ? '' : 'is'} ou grupo${count === 1 ? '' : 's'} conectado${count === 1 ? '' : 's'}.`);
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      renderTelegram();
+    });
+
+    $('tg-logout').addEventListener('click', async () => {
+      if (!confirm(`Desconectar o ${user}? Os canais do Telegram saem das campanhas e espelhamentos.`)) return;
+      try {
+        await server('/telegram/disconnect', {body: {store_id: state.storeId}});
+        toast('Telegram desconectado.');
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      renderTelegram();
+    });
+
+    $('tg-add').addEventListener('submit', async event => {
+      event.preventDefault();
+      const input = $('tg-chat');
+      if (!input.value.trim()) return input.focus();
+      const btn = event.currentTarget.querySelector('button');
+      btn.disabled = true;
+      try {
+        const {name, type} = await server('/telegram/add-chat', {body: {store_id: state.storeId, chat: input.value}});
+        toast(`${type} "${name}" adicionado!`);
+        renderTelegram();
+      } catch (error) {
+        toast(error.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    const list = view.querySelector('.group-list');
+    if (!list) return;
+    list.addEventListener('change', async event => {
+      const box = event.target.closest('[data-group]');
+      if (!box) return;
+      try {
+        await api.update('destinations', box.dataset.group, {active: box.checked});
+      } catch (error) {
+        box.checked = !box.checked;
+        toast('Erro ao salvar: ' + (error.message || ''), 'error');
+      }
+    });
+    list.addEventListener('click', async event => {
+      const btn = event.target.closest('[data-test]');
+      if (!btn) return;
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Enviando';
+      try {
+        const {results} = await server('/send', {
+          body: {destination_ids: [btn.dataset.test], text: '✅ *Teste da Ofertiva:* este canal está pronto para receber ofertas.'}
+        });
+        const r = results[0];
+        toast(r && r.status === 'sent' ? 'Mensagem de teste enviada!' : 'Falhou: ' + ((r && r.error) || 'erro desconhecido'), r && r.status === 'sent' ? '' : 'error');
+      } catch (error) {
+        toast(error.message, 'error');
+      }
+      btn.disabled = false;
+      btn.textContent = 'Enviar teste';
+    });
+  }
+
+  function renderTelegramConnect() {
+    view.innerHTML = `
+      <div class="two-col">
+        <section class="panel">
+          <img class="wa-big" src="${BRANDS}telegram.webp" alt="" width="56" height="56">
+          <h2>Conecte um bot do Telegram</h2>
+          <p>As ofertas são publicadas pelo seu bot, pela API oficial do Telegram. Leva 2 minutos e não tem risco de bloqueio.</p>
+          <ol class="wa-steps">
+            <li>No Telegram, abra o <a href="https://t.me/BotFather" target="_blank" rel="noopener" style="color:var(--brand)">@BotFather</a> (o selo azul confirma que é o oficial).</li>
+            <li>Envie <code>/newbot</code>, escolha um nome (ex.: <em>Ofertas da Ana</em>) e um usuário terminado em <code>bot</code> (ex.: <em>ofertasdaana_bot</em>).</li>
+            <li>Ele responde com um <strong>token</strong> parecido com <code>123456789:AAH…</code>. Copie e cole no campo <strong>Token</strong>.</li>
+          </ol>
+        </section>
+        <section class="panel">
+          <h2>Token do bot</h2>
+          <form id="tg-form" class="form-grid" novalidate>
+            <div class="field full"><label for="tg-token">Token</label>
+              <input class="input" id="tg-token" type="password" autocomplete="off" spellcheck="false" required placeholder="123456789:AA…"></div>
+            <p class="help full">O token fica guardado criptografado no servidor e não aparece mais no painel. Use um bot só para a Ofertiva.</p>
+            <div class="form-actions full"><button class="btn" type="submit"><i class="fas fa-plug" aria-hidden="true"></i> Conectar bot</button></div>
+          </form>
+        </section>
+      </div>`;
+
+    $('tg-form').addEventListener('submit', async event => {
+      event.preventDefault();
+      const input = $('tg-token');
+      if (!input.value.trim()) return input.focus();
+      const btn = event.currentTarget.querySelector('button');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Conectando';
+      try {
+        const {username} = await server('/telegram/connect', {body: {store_id: state.storeId, token: input.value.trim()}});
+        input.value = '';
+        toast(`@${username} conectado!`);
+        renderTelegram();
+      } catch (error) {
+        toast(error.message, 'error');
+        btn.disabled = false;
+        btn.innerHTML = '<i class="fas fa-plug" aria-hidden="true"></i> Conectar bot';
+      }
+    });
+  }
+
   // ───────────────────────── Enviar oferta agora ─────────────────────────
   // items: [{product, text}] — envia cada oferta, em sequência, para os grupos escolhidos
   async function openSendModal(items) {
@@ -1132,7 +1310,7 @@
       toast('O envio precisa do Supabase e do servidor configurados.', 'error');
       return;
     }
-    const groups = (await api.list('destinations', {store_id: state.storeId, channel: 'whatsapp', active: true}, 'name', true));
+    const groups = (await api.list('destinations', {store_id: state.storeId, active: true}, 'name', true));
     const first = items[0];
     const many = items.length > 1;
 
@@ -1146,11 +1324,11 @@
         <div class="wa-preview"><div class="wa-bubble">${first.product.image_url ? '<i class="fas fa-image" aria-hidden="true"></i> <em>[imagem do produto]</em>\n' : ''}${waFormat(first.text)}</div></div>
         ${groups.length ? `
           <fieldset class="send-groups">
-            <legend>Grupos (${groups.length})</legend>
+            <legend>Grupos e canais (${groups.length})</legend>
             <label class="all"><input type="checkbox" id="send-all" checked> Todos</label>
-            ${groups.map(g => `<label><input type="checkbox" name="g" value="${esc(g.id)}" checked> ${esc(g.name)}</label>`).join('')}
+            ${groups.map(g => `<label><input type="checkbox" name="g" value="${esc(g.id)}" checked> ${destName(g)}</label>`).join('')}
           </fieldset>` : `<div class="notice"><i class="fas fa-circle-info" aria-hidden="true"></i>
-            <div>Nenhum grupo ativo. <a href="#/whatsapp" style="color:var(--brand)">Conecte o WhatsApp e marque os grupos</a>.</div></div>`}
+            <div>Nenhum grupo ou canal ativo. Conecte o <a href="#/whatsapp" style="color:var(--brand)">WhatsApp</a> ou o <a href="#/telegram" style="color:var(--brand)">Telegram</a> e marque onde publicar.</div></div>`}
         <p class="modal-msg" id="send-msg" role="status"></p>
         <div class="form-actions">
           <button class="btn" type="button" id="send-go"${groups.length ? '' : ' disabled'}><i class="fas fa-paper-plane" aria-hidden="true"></i> Enviar</button>
@@ -1597,7 +1775,7 @@
     const [campaigns, templates, groups] = await Promise.all([
       api.list('campaigns', {store_id: state.storeId}, 'created_at', true),
       api.list('message_templates', {store_id: state.storeId}, 'created_at', true),
-      api.list('destinations', {store_id: state.storeId, channel: 'whatsapp'}, 'name', true)
+      api.list('destinations', {store_id: state.storeId}, 'name', true)
     ]);
 
     let current = null;
@@ -1680,12 +1858,12 @@
             <div class="field"><label class="switch"><input type="checkbox" id="cf-active"${c.active ? ' checked' : ''}> <span>Campanha ativa</span></label></div>
 
             <fieldset class="field full">
-              <legend>Grupos que recebem (${groups.length ? `<span id="cf-gcount">${chosen.size}</span> de ${groups.length}` : 'nenhum'})</legend>
+              <legend>Grupos e canais que recebem (${groups.length ? `<span id="cf-gcount">${chosen.size}</span> de ${groups.length}` : 'nenhum'})</legend>
               ${groups.length ? `
-                <input class="input" id="cf-gfilter" type="search" placeholder="Filtrar grupos…" style="margin-bottom:.5rem">
+                <input class="input" id="cf-gfilter" type="search" placeholder="Filtrar grupos e canais…" style="margin-bottom:.5rem">
                 <div class="send-groups" id="cf-groups">
-                  ${groups.map(g => `<label data-name="${esc(g.name.toLowerCase())}"><input type="checkbox" name="g" value="${esc(g.id)}"${chosen.has(g.id) ? ' checked' : ''}> ${esc(g.name)}</label>`).join('')}
-                </div>` : '<p class="help">Conecte o WhatsApp em <a href="#/whatsapp" style="color:var(--brand)">WhatsApp e grupos</a> para escolher os grupos.</p>'}
+                  ${groups.map(g => `<label data-name="${esc(g.name.toLowerCase())}"><input type="checkbox" name="g" value="${esc(g.id)}"${chosen.has(g.id) ? ' checked' : ''}> ${destName(g)}</label>`).join('')}
+                </div>` : '<p class="help">Conecte o <a href="#/whatsapp" style="color:var(--brand)">WhatsApp</a> ou o <a href="#/telegram" style="color:var(--brand)">Telegram</a> para escolher onde publicar.</p>'}
             </fieldset>
 
             <div class="form-actions full">
@@ -1982,12 +2160,13 @@
     }
     const [mirrors, groups, instances] = await Promise.all([
       api.list('mirrors', {store_id: state.storeId}, 'created_at', true),
-      api.list('destinations', {store_id: state.storeId, channel: 'whatsapp'}, 'name', true),
+      api.list('destinations', {store_id: state.storeId}, 'name', true),
       api.list('whatsapp_instances', {store_id: state.storeId})
     ]);
     const instance = instances[0] || null;
+    const waGroups = groups.filter(g => g.channel === 'whatsapp'); // a origem é sempre um grupo do WhatsApp
 
-    if (!instance || !groups.length) {
+    if (!instance || !waGroups.length) {
       view.innerHTML = `<div class="soon"><img class="soon-logo" src="${BRANDS}whatsapp.webp" alt="" width="48" height="48"><h2>Conecte o WhatsApp primeiro</h2>
         <p>O espelhamento usa o seu número conectado: ele precisa estar no grupo de origem e nos grupos de destino.</p>
         <div class="form-actions" style="justify-content:center"><a class="btn" href="#/whatsapp">Ir para WhatsApp e grupos</a></div></div>`;
@@ -2032,7 +2211,7 @@
             <div class="field full"><label for="mr-src">Grupo de origem (de onde vêm as ofertas)</label>
               <select class="select" id="mr-src">
                 <option value="">Escolha o grupo…</option>
-                ${groups.map(g => `<option value="${esc(g.external_id)}" data-name="${esc(g.name)}"${g.external_id === m.source_jid ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}
+                ${waGroups.map(g => `<option value="${esc(g.external_id)}" data-name="${esc(g.name)}"${g.external_id === m.source_jid ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}
               </select></div>
             <fieldset class="field full">
               <legend>Lojas aceitas</legend>
@@ -2040,10 +2219,10 @@
                 `<label class="chip"><input type="checkbox" name="mk" value="${v}"${m.marketplaces.includes(v) ? ' checked' : ''}><span>${mkIcon(v)}${l}</span></label>`).join('')}</div>
             </fieldset>
             <fieldset class="field full">
-              <legend>Grupos de destino (<span id="mr-gcount">${chosen.size}</span> de ${groups.length})</legend>
-              <input class="input" id="mr-gfilter" type="search" placeholder="Filtrar grupos…" style="margin-bottom:.5rem">
+              <legend>Grupos e canais de destino (<span id="mr-gcount">${chosen.size}</span> de ${groups.length})</legend>
+              <input class="input" id="mr-gfilter" type="search" placeholder="Filtrar grupos e canais…" style="margin-bottom:.5rem">
               <div class="send-groups" id="mr-groups">
-                ${groups.map(g => `<label data-name="${esc(g.name.toLowerCase())}"><input type="checkbox" name="g" value="${esc(g.id)}" data-jid="${esc(g.external_id)}"${chosen.has(g.id) ? ' checked' : ''}> ${esc(g.name)}</label>`).join('')}
+                ${groups.map(g => `<label data-name="${esc(g.name.toLowerCase())}"><input type="checkbox" name="g" value="${esc(g.id)}" data-jid="${esc(g.external_id)}"${chosen.has(g.id) ? ' checked' : ''}> ${destName(g)}</label>`).join('')}
               </div>
             </fieldset>
             <div class="field full"><label class="switch" style="margin-top:0"><input type="checkbox" id="mr-active"${m.active ? ' checked' : ''}> <span>Espelhamento ativo</span></label></div>

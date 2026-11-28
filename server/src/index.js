@@ -11,6 +11,7 @@ import {startScheduler} from './scheduler.js';
 import * as ext from './extension.js';
 import {runBot} from './bots.js';
 import * as coupons from './coupons.js';
+import * as telegram from './telegram.js';
 
 const PORT = Number(process.env.PORT || 8080);
 const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
@@ -111,6 +112,45 @@ function botFromBody(body) {
 }
 
 const routes = [
+  // ── Telegram (o token fica só no servidor, criptografado) ──
+  ['GET', /^\/telegram$/, async ({user, query}) => {
+    const storeId = await ownedStore(user, query.get('store_id'));
+    return {bot: await telegram.botStatus(storeId)};
+  }],
+
+  ['POST', /^\/telegram\/connect$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    try {
+      return await telegram.connectBot(user.id, storeId, body.token);
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
+  ['POST', /^\/telegram\/disconnect$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    await telegram.disconnectBot(storeId);
+    return {ok: true};
+  }],
+
+  ['POST', /^\/telegram\/sync$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    try {
+      return await telegram.syncChats(storeId);
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
+  ['POST', /^\/telegram\/add-chat$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    try {
+      return await telegram.addChat(storeId, String(body.chat || '').slice(0, 120));
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
   // ── Bot por nicho ──
   ['POST', /^\/bots\/preview$/, async ({user, body}) => {
     const storeId = await ownedStore(user, body.store_id);

@@ -5,6 +5,7 @@ import {db, must} from './db.js';
 import {hasSavedSession, useSupabaseAuthState} from './auth-state.js';
 import {fetchImage} from './safe-fetch.js';
 import {onIncoming} from './mirror.js';
+import * as telegram from './telegram.js';
 
 const logger = pino({level: process.env.BAILEYS_LOG_LEVEL || 'silent'});
 const MAX_QR_ROUNDS = 6; // ~2 minutos esperando a leitura do QR
@@ -168,11 +169,12 @@ export async function syncGroups(instanceId) {
 
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
-// Envia texto (com imagem opcional) para destinos do usuário, com pausa entre grupos
+// Envia texto (com imagem opcional) para destinos do usuário (grupos do WhatsApp e canais do Telegram),
+// com pausa entre grupos do WhatsApp
 export async function sendToDestinations(userId, {destinationIds, text, imageUrl, imageBuffer, productId, campaignId}) {
   const destinations = must(await db.from('destinations')
-    .select('id, name, external_id, channel, instance_id, user_id')
-    .in('id', destinationIds).eq('user_id', userId).eq('channel', 'whatsapp'));
+    .select('id, name, external_id, channel, instance_id, telegram_bot_id, user_id')
+    .in('id', destinationIds).eq('user_id', userId));
 
   let image = imageBuffer || null;
   let imageError = null;
@@ -186,15 +188,19 @@ export async function sendToDestinations(userId, {destinationIds, text, imageUrl
 
   const results = [];
   for (const [index, dest] of destinations.entries()) {
-    const session = sessions.get(dest.instance_id);
     let status = 'sent';
     let error = null;
     try {
-      if (!session || session.status !== 'connected') {
-        throw new Error('WhatsApp desconectado.');
+      if (dest.channel === 'telegram') {
+        await telegram.sendTo(dest, text, image);
+      } else {
+        const session = sessions.get(dest.instance_id);
+        if (!session || session.status !== 'connected') {
+          throw new Error('WhatsApp desconectado.');
+        }
+        const content = image ? {image, caption: text} : {text};
+        await session.sock.sendMessage(dest.external_id, content);
       }
-      const content = image ? {image, caption: text} : {text};
-      await session.sock.sendMessage(dest.external_id, content);
     } catch (err) {
       status = 'failed';
       error = (err.message || 'Falha no envio').slice(0, 500);
@@ -213,8 +219,11 @@ export async function sendToDestinations(userId, {destinationIds, text, imageUrl
       sent_at: status === 'sent' ? new Date().toISOString() : null
     }));
 
-    if (index < destinations.length - 1) {
-      await sleep(2500 + Math.random() * 3000); // evita disparos em rajada
+    // Evita disparos em rajada no WhatsApp; o Telegram aceita envios seguidos
+    if (dest.channel === 'whatsapp' && destinations.slice(index + 1).some(d => d.channel === 'whatsapp')) {
+      await sleep(2500 + Math.random() * 3000);
+    } else if (index < destinations.length - 1) {
+      await sleep(400);
     }
   }
 
