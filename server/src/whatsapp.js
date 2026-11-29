@@ -168,6 +168,23 @@ export async function syncGroups(instanceId) {
   return rows.length;
 }
 
+// Landing pages: número de membros e link de convite de um grupo (o número precisa ser admin para o convite)
+export async function groupInvite(instanceId, jid) {
+  const session = sessions.get(instanceId);
+  if (!session || session.status !== 'connected') throw new Error('WhatsApp desconectado.');
+  const meta = await session.sock.groupMetadata(jid);
+  let code = null;
+  try {
+    code = await session.sock.groupInviteCode(jid);
+  } catch {
+    code = null;
+  }
+  return {
+    members: Array.isArray(meta.participants) ? meta.participants.length : null,
+    inviteUrl: code ? `https://chat.whatsapp.com/${code}` : null
+  };
+}
+
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 // Envia texto (com imagem opcional) para destinos do usuário (grupos do WhatsApp e canais do Telegram),

@@ -2,7 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "cleanUrls": false,
   "rewrites": [
-    {"source": "/r/:code", "destination": "https://ofertiva-production.up.railway.app/r/:code"}
+    {"source": "/r/:code", "destination": "https://ofertiva-production.up.railway.app/r/:code"},
+    {"source": "/p/:slug", "destination": "https://ofertiva-production.up.railway.app/p/:slug"},
+    {"source": "/p/:slug/entrar", "destination": "https://ofertiva-production.up.railway.app/p/:slug/entrar"}
   ],
   "headers": [
     {

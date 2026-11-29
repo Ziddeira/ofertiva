@@ -320,7 +320,7 @@
     conversor: {title: 'Converter links', render: renderConverter},
     ofertas: {title: 'Ofertas salvas', render: renderOffers},
     cupons: {title: 'Cupons', render: renderCoupons},
-    landing: {title: 'Landing pages', render: () => renderSoon('landing')},
+    landing: {title: 'Landing pages', render: renderLanding},
     modelos: {title: 'Modelos de mensagem', render: renderTemplates},
     campanhas: {title: 'Campanhas', render: renderCampaigns},
     whatsapp: {title: 'WhatsApp e grupos', render: renderWhatsApp},
@@ -2941,6 +2941,404 @@
         renderCoupons();
       }
     });
+  }
+
+  // ───────────────────────── Landing pages ─────────────────────────
+  // Página pública que apresenta o grupo e leva o visitante para o primeiro grupo com vaga
+  const PAGE_BASE = /^(localhost|127\.0\.0\.1)$/.test(location.hostname) && SERVER_URL ? SERVER_URL + '/p/' : location.origin + '/p/';
+  const slugify = s => String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40);
+  const SLUG_RE = /^[a-z0-9](?:[a-z0-9-]{1,38}[a-z0-9])$/;
+  const LP_DEFAULT = {
+    name: '', slug: '', headline: 'Ofertas com desconto todos os dias', subtitle: 'Entre no grupo e receba as melhores promoções da Amazon, Shopee, Magalu e Mercado Livre direto no seu WhatsApp.',
+    benefits: ['Cupons e descontos de verdade', 'Ofertas selecionadas, sem spam', 'Grupo só de avisos: você sai quando quiser'],
+    button_text: 'Entrar no grupo', photo_url: null, color: '#ffc928', theme: 'dark', pixel_id: null, active: true
+  };
+  const inkFor = hex => {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
+      .map(c => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.4 ? '#111' : '#fff';
+  };
+
+  // Reduz a foto para 512 px (WebP) antes de enviar
+  async function shrinkPhoto(file) {
+    const bitmap = await createImageBitmap(file);
+    const scale = Math.min(1, 512 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(bitmap.width * scale);
+    canvas.height = Math.round(bitmap.height * scale);
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    return new Promise((resolve, reject) => canvas.toBlob(b => (b ? resolve(b) : reject(new Error('Não consegui ler a imagem.'))), 'image/webp', 0.86));
+  }
+
+  async function renderLanding(selectedId) {
+    if (api.demo) {
+      view.innerHTML = `${demoNotice()}<div class="notice"><i class="fas fa-plug" aria-hidden="true"></i><div>As landing pages precisam do Supabase configurado.</div></div>`;
+      return;
+    }
+    const [pages, waGroups] = await Promise.all([
+      api.list('landing_pages', {store_id: state.storeId}, 'created_at', true),
+      api.list('destinations', {store_id: state.storeId, channel: 'whatsapp'}, 'name', true)
+    ]);
+    let saved = null;
+    try {
+      saved = sessionStorage.getItem('ofertiva_landing');
+    } catch {
+      saved = null;
+    }
+    const current = selectedId === '__new' ? null : pages.find(p => p.id === (selectedId || saved)) || pages[0] || null;
+    if (current) {
+      try {
+        sessionStorage.setItem('ofertiva_landing', current.id);
+      } catch {
+        // ignora
+      }
+    }
+    const p = current ? {...current} : {...LP_DEFAULT};
+
+    let groups = [];
+    let stats = null;
+    if (current) {
+      const [g, s] = await Promise.all([
+        db.from('landing_groups').select('*').eq('landing_id', current.id).order('position', {ascending: true}).order('created_at', {ascending: true}),
+        db.rpc('landing_stats', {p_landing: current.id, p_days: 30})
+      ]);
+      if (g.error) throw g.error;
+      if (s.error) throw s.error;
+      groups = g.data;
+      stats = s.data;
+    }
+    const groupName = g => {
+      if (g.kind === 'whatsapp') {
+        const d = waGroups.find(x => x.id === g.destination_id);
+        return d ? destName(d) : `${destName({name: 'Grupo removido', channel: 'whatsapp'})}`;
+      }
+      const tg = /t\.me|telegram\.me/.test(g.invite_url);
+      return destName({name: g.label || g.invite_url.replace(/^https:\/\//, ''), channel: tg ? 'telegram' : 'whatsapp'});
+    };
+    const link = current ? PAGE_BASE + current.slug : '';
+    const conv = stats && stats.views ? Math.round((stats.joins / stats.views) * 1000) / 10 : 0;
+
+    view.innerHTML = `
+      <p class="view-intro">Uma página com a sua cara para divulgar no Instagram, TikTok ou anúncios. O botão leva cada visitante
+        para o <strong>primeiro grupo da lista que ainda tem vaga</strong>, e você acompanha as visitas e os cliques.</p>
+
+      <section class="panel campaign-switch">
+        <div class="field" style="flex:1 1 240px">
+          <label for="lp-pick">Página</label>
+          <select class="select" id="lp-pick">
+            ${pages.map(x => `<option value="${esc(x.id)}"${current && x.id === current.id ? ' selected' : ''}>${esc(x.name)}${x.active ? '' : ' (desativada)'}</option>`).join('')}
+            <option value="__new"${current ? '' : ' selected'}>+ Nova página</option>
+          </select>
+        </div>
+        ${current ? `<span class="tag ${current.active ? 'tag-ok' : 'tag-off'}">${current.active ? '● No ar' : 'Desativada'}</span>
+          <div class="lp-link">
+            <code id="lp-url">${esc(link)}</code>
+            <button class="btn btn-outline btn-sm" type="button" id="lp-copy"><i class="fas fa-copy" aria-hidden="true"></i> Copiar</button>
+            <a class="btn btn-outline btn-sm" href="${esc(link)}" target="_blank" rel="noopener"><i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> Abrir</a>
+          </div>` : ''}
+      </section>
+
+      <div class="two-col lp-cols">
+        <section class="panel">
+          <h2>${current ? 'Conteúdo da página' : 'Nova página'}</h2>
+          <form id="lp-form" class="form-grid" novalidate>
+            <div class="field"><label for="lp-name">Nome (só você vê)</label>
+              <input class="input" id="lp-name" maxlength="80" required placeholder="Ex.: Instagram" value="${esc(p.name)}"></div>
+            <div class="field"><label for="lp-slug">Endereço</label>
+              <div class="lp-slug"><span>/p/</span><input class="input" id="lp-slug" maxlength="40" required placeholder="ofertas-da-ana" value="${esc(p.slug)}" autocomplete="off" spellcheck="false"></div></div>
+            <div class="field full"><label for="lp-headline">Título</label>
+              <input class="input" id="lp-headline" maxlength="120" required value="${esc(p.headline)}"></div>
+            <div class="field full"><label for="lp-subtitle">Texto de apoio</label>
+              <textarea class="input" id="lp-subtitle" maxlength="300" rows="3">${esc(p.subtitle || '')}</textarea></div>
+            <div class="field full"><label for="lp-benefits">Vantagens (uma por linha, até 6)</label>
+              <textarea class="input" id="lp-benefits" rows="4">${esc((p.benefits || []).join('\n'))}</textarea></div>
+            <div class="field"><label for="lp-button">Texto do botão</label>
+              <input class="input" id="lp-button" maxlength="40" required value="${esc(p.button_text)}"></div>
+            <div class="field"><label for="lp-color">Cor</label>
+              <div class="lp-color"><input type="color" id="lp-color" value="${esc(p.color)}"><select class="select" id="lp-theme">
+                <option value="dark"${p.theme === 'dark' ? ' selected' : ''}>Fundo escuro</option>
+                <option value="light"${p.theme === 'light' ? ' selected' : ''}>Fundo claro</option></select></div></div>
+            <div class="field full"><label for="lp-photo">Foto ou logo</label>
+              <div class="lp-photo">
+                <img id="lp-photo-img" src="${esc(p.photo_url || '')}" alt="" width="56" height="56"${p.photo_url ? '' : ' hidden'}>
+                <input type="file" id="lp-photo" accept="image/png,image/jpeg,image/webp">
+                <button class="btn btn-outline btn-sm" type="button" id="lp-photo-del"${p.photo_url ? '' : ' hidden'}>Remover</button>
+              </div></div>
+            <div class="field full"><label for="lp-pixel">Pixel do Meta (opcional)</label>
+              <input class="input" id="lp-pixel" inputmode="numeric" maxlength="20" placeholder="Só os números do ID do pixel" value="${esc(p.pixel_id || '')}">
+              <p class="help">Registra a visita (PageView) e o clique no botão (Lead) para os seus anúncios no Instagram e Facebook.</p></div>
+            <div class="field full"><label class="switch" style="margin-top:0"><input type="checkbox" id="lp-active"${p.active ? ' checked' : ''}> <span>Página no ar</span></label></div>
+            <div class="form-actions full">
+              <button class="btn" type="submit"><i class="fas fa-floppy-disk" aria-hidden="true"></i> ${current ? 'Salvar' : 'Criar página'}</button>
+              ${current ? '<button class="btn btn-danger" type="button" id="lp-del"><i class="fas fa-trash" aria-hidden="true"></i> Excluir</button>' : ''}
+            </div>
+          </form>
+        </section>
+
+        <section class="panel lp-preview-panel">
+          <h2>Prévia</h2>
+          <div class="lp-phone"><div class="lp-screen" id="lp-preview"></div></div>
+        </section>
+      </div>
+
+      ${current ? `
+      <section class="panel">
+        <div class="lp-groups-head">
+          <div><h2>Grupos (${groups.length})</h2>
+            <p class="help" style="margin-top:.2rem">Em ordem: quando um enche, os visitantes vão para o próximo. Nos grupos do WhatsApp conectado, a Ofertiva gera o convite
+              e conta os membros de verdade (o seu número precisa ser <strong>administrador</strong>). Nos links colados, a vaga é contada pelos cliques.</p></div>
+          ${groups.length ? '<button class="btn btn-outline btn-sm" type="button" id="lp-check"><i class="fas fa-stethoscope" aria-hidden="true"></i> Verificar grupos</button>' : ''}
+        </div>
+        ${groups.length ? `<ul class="lp-groups" id="lp-groups">${groups.map((g, i) => `
+          <li data-id="${esc(g.id)}">
+            <span class="lp-order">${i + 1}</span>
+            <span class="lp-gname"><span class="lp-gtitle">${groupName(g)}</span>
+              <small>${g.kind === 'whatsapp'
+                ? (g.members != null ? `${fmtInt(g.members)} de ${fmtInt(g.member_limit)} membros` : 'membros ainda não lidos')
+                : `${fmtInt(g.joins)} de ${fmtInt(g.member_limit)} cliques`}
+                · ${fmtInt(g.joins)} entrada${g.joins === 1 ? '' : 's'} pela página${g.status ? ` · <span class="${/vaga/i.test(g.status) ? 'ok' : 'warn'}">${esc(g.status)}</span>` : ''}</small></span>
+            <label class="lp-limit">Limite <input class="input" type="number" min="1" max="100000" value="${esc(g.member_limit)}" data-limit="${esc(g.id)}" aria-label="Limite de ${g.kind === 'whatsapp' ? 'membros' : 'cliques'}"></label>
+            <span class="lp-actions">
+              <button class="icon-btn" type="button" data-move="-1" aria-label="Subir"${i === 0 ? ' disabled' : ''}><i class="fas fa-arrow-up" aria-hidden="true"></i></button>
+              <button class="icon-btn" type="button" data-move="1" aria-label="Descer"${i === groups.length - 1 ? ' disabled' : ''}><i class="fas fa-arrow-down" aria-hidden="true"></i></button>
+              <button class="icon-btn" type="button" data-remove aria-label="Remover"><i class="fas fa-xmark" aria-hidden="true"></i></button>
+            </span>
+          </li>`).join('')}</ul>` : '<div class="empty"><i class="fas fa-users" aria-hidden="true"></i>Adicione pelo menos um grupo para o botão funcionar.</div>'}
+
+        <div class="lp-add">
+          <form id="lp-add-wa" class="lp-add-row">
+            <select class="select" id="lp-wa" aria-label="Grupo do WhatsApp conectado"${waGroups.length ? '' : ' disabled'}>
+              ${waGroups.length ? waGroups.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('') : '<option>Conecte o WhatsApp para escolher um grupo</option>'}
+            </select>
+            <button class="btn btn-outline" type="submit"${waGroups.length ? '' : ' disabled'}><i class="fas fa-plus" aria-hidden="true"></i> Adicionar grupo</button>
+          </form>
+          <form id="lp-add-link" class="lp-add-row">
+            <input class="input" id="lp-link" placeholder="Ou cole um convite: https://chat.whatsapp.com/… ou https://t.me/…" autocomplete="off">
+            <input class="input lp-link-label" id="lp-link-label" maxlength="80" placeholder="Nome (opcional)">
+            <button class="btn btn-outline" type="submit"><i class="fas fa-link" aria-hidden="true"></i> Adicionar link</button>
+          </form>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Últimos 30 dias</h2>
+        <div class="stat-grid">
+          <div class="stat-tile"><span class="stat-label">Visitas</span><strong class="stat-value">${fmtInt(stats.views)}</strong><small>pessoas que abriram a página</small></div>
+          <div class="stat-tile"><span class="stat-label">Cliques no botão</span><strong class="stat-value">${fmtInt(stats.joins)}</strong><small>foram levadas a um grupo</small></div>
+          <div class="stat-tile"><span class="stat-label">Conversão</span><strong class="stat-value">${conv.toLocaleString('pt-BR')}%</strong><small>cliques a cada 100 visitas</small></div>
+        </div>
+        ${stats.views || stats.joins ? columnChart({id: 'ch-lp', rows: Object.assign(stats.daily.map(d => ({
+          label: new Date(d.day + 'T12:00:00').toLocaleDateString('pt-BR', {weekday: 'short', day: '2-digit', month: '2-digit'}),
+          short: new Date(d.day + 'T12:00:00').toLocaleDateString('pt-BR', {day: '2-digit', month: '2-digit'}),
+          value: d.joins, tip: `${fmtInt(d.views)} visita${d.views === 1 ? '' : 's'} · ${fmtInt(d.joins)} clique${d.joins === 1 ? '' : 's'}`
+        })), {tableHead: 'Dia'}), label: 'Cliques no botão', height: 160})
+          : '<p class="help">Assim que alguém abrir a página, as visitas e os cliques aparecem aqui. Robôs e prévias de link não contam.</p>'}
+      </section>` : ''}`;
+
+    // ── Prévia ao vivo ──
+    const form = $('lp-form');
+    const read = () => ({
+      name: $('lp-name').value.trim(),
+      slug: $('lp-slug').value.trim(),
+      headline: $('lp-headline').value.trim(),
+      subtitle: $('lp-subtitle').value.trim() || null,
+      benefits: $('lp-benefits').value.split('\n').map(s => s.trim()).filter(Boolean).slice(0, 6),
+      button_text: $('lp-button').value.trim(),
+      color: $('lp-color').value,
+      theme: $('lp-theme').value,
+      pixel_id: $('lp-pixel').value.replace(/\D/g, '') || null,
+      active: $('lp-active').checked,
+      photo_url: p.photo_url || null
+    });
+    const paint = () => {
+      const v = read();
+      const box = $('lp-preview');
+      box.className = 'lp-screen ' + (v.theme === 'light' ? 'is-light' : 'is-dark');
+      box.style.setProperty('--lp-accent', v.color);
+      box.style.setProperty('--lp-ink', inkFor(v.color));
+      box.innerHTML = `<div class="lp-card">
+        ${v.photo_url ? `<img class="lp-avatar" src="${esc(v.photo_url)}" alt="">` : ''}
+        <h3>${esc(v.headline || 'Seu título')}</h3>
+        ${v.subtitle ? `<p>${esc(v.subtitle)}</p>` : ''}
+        ${v.benefits.length ? `<ul>${v.benefits.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}
+        <span class="lp-cta">${esc(v.button_text || 'Entrar no grupo')} <i class="fas fa-arrow-right" aria-hidden="true"></i></span>
+        <small>Grupo gratuito de ofertas · você sai quando quiser</small>
+      </div>`;
+    };
+    paint();
+    form.addEventListener('input', paint);
+    // Endereço sugerido a partir do nome, enquanto o usuário não digitou um
+    let slugTouched = !!p.slug;
+    $('lp-slug').addEventListener('input', () => { slugTouched = true; });
+    $('lp-name').addEventListener('input', () => {
+      if (!slugTouched) $('lp-slug').value = slugify($('lp-name').value);
+    });
+    $('lp-slug').addEventListener('blur', () => { $('lp-slug').value = slugify($('lp-slug').value); });
+
+    $('lp-pick').addEventListener('change', event => renderLanding(event.target.value));
+    if ($('lp-copy')) $('lp-copy').addEventListener('click', () => copy(link));
+
+    // ── Foto ──
+    $('lp-photo').addEventListener('change', async event => {
+      const file = event.target.files[0];
+      if (!file) return;
+      try {
+        const blob = await shrinkPhoto(file);
+        const path = `${state.user.id}/${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}.webp`;
+        const {error} = await db.storage.from('landing').upload(path, blob, {contentType: 'image/webp', cacheControl: '31536000'});
+        if (error) throw error;
+        p.photo_url = db.storage.from('landing').getPublicUrl(path).data.publicUrl;
+        $('lp-photo-img').src = p.photo_url;
+        $('lp-photo-img').hidden = false;
+        $('lp-photo-del').hidden = false;
+        paint();
+        toast(current ? 'Foto carregada. Clique em Salvar para usar.' : 'Foto carregada.');
+      } catch (error) {
+        toast('Não consegui enviar a foto: ' + (error.message || ''), 'error');
+      }
+      event.target.value = '';
+    });
+    $('lp-photo-del').addEventListener('click', () => {
+      p.photo_url = null;
+      $('lp-photo-img').hidden = true;
+      $('lp-photo-del').hidden = true;
+      paint();
+    });
+
+    // ── Salvar ──
+    form.addEventListener('submit', async event => {
+      event.preventDefault();
+      const v = read();
+      v.slug = slugify(v.slug);
+      $('lp-slug').value = v.slug;
+      if (!v.name) return toast('Dê um nome para a página.', 'error');
+      if (!SLUG_RE.test(v.slug)) return toast('O endereço precisa ter de 3 a 40 letras, números ou hífens.', 'error');
+      if (!v.headline) return toast('Escreva o título da página.', 'error');
+      if (!v.button_text) return toast('Escreva o texto do botão.', 'error');
+      if (v.pixel_id && !/^\d{5,20}$/.test(v.pixel_id)) return toast('O ID do pixel tem só números.', 'error');
+      const btn = form.querySelector('button[type=submit]');
+      btn.disabled = true;
+      try {
+        const row = {...v, store_id: state.storeId, updated_at: new Date().toISOString()};
+        const out = current ? await api.update('landing_pages', current.id, row) : await api.insert('landing_pages', row);
+        if (current) server(`/landing/${current.id}/check`).catch(() => {}); // atualiza a página publicada na hora
+        toast(current ? 'Página salva.' : 'Página criada! Agora adicione os grupos.');
+        renderLanding(out.id);
+      } catch (error) {
+        btn.disabled = false;
+        const taken = error.code === '23505' || /duplicate|unique/i.test(error.message || '');
+        toast(taken ? 'Esse endereço já está em uso. Escolha outro.' : 'Erro ao salvar: ' + (error.message || ''), 'error');
+      }
+    });
+
+    if (!current) return;
+
+    $('lp-del').addEventListener('click', async () => {
+      if (!confirm(`Excluir a página "${current.name}"? O endereço deixa de funcionar e as métricas são apagadas.`)) return;
+      try {
+        await api.remove('landing_pages', current.id);
+        toast('Página excluída.');
+        renderLanding('__new');
+      } catch (error) {
+        toast('Erro ao excluir: ' + (error.message || ''), 'error');
+      }
+    });
+
+    // ── Grupos ──
+    const nextPos = groups.length ? Math.max(...groups.map(g => g.position)) + 1 : 0;
+    $('lp-add-wa').addEventListener('submit', async event => {
+      event.preventDefault();
+      const id = $('lp-wa').value;
+      if (groups.some(g => g.destination_id === id)) return toast('Esse grupo já está na lista.', 'error');
+      try {
+        await api.insert('landing_groups', {landing_id: current.id, kind: 'whatsapp', destination_id: id, position: nextPos, member_limit: 1000});
+        await server(`/landing/${current.id}/check`).catch(error => toast(error.message, 'error'));
+        renderLanding(current.id);
+      } catch (error) {
+        toast('Erro ao adicionar: ' + (error.message || ''), 'error');
+      }
+    });
+    $('lp-add-link').addEventListener('submit', async event => {
+      event.preventDefault();
+      const url = $('lp-link').value.trim();
+      if (!/^https:\/\/(chat\.whatsapp\.com|(www\.)?whatsapp\.com\/channel|t\.me|telegram\.me)\/\S+$/.test(url)) {
+        return toast('Cole um convite de grupo do WhatsApp (chat.whatsapp.com/…) ou do Telegram (t.me/…).', 'error');
+      }
+      try {
+        await api.insert('landing_groups', {landing_id: current.id, kind: 'link', invite_url: url, label: $('lp-link-label').value.trim() || null,
+          position: nextPos, member_limit: 1000});
+        await server(`/landing/${current.id}/check`).catch(() => {});
+        renderLanding(current.id);
+      } catch (error) {
+        toast('Erro ao adicionar: ' + (error.message || ''), 'error');
+      }
+    });
+
+    const list = $('lp-groups');
+    if (list) {
+      list.addEventListener('click', async event => {
+        const li = event.target.closest('li[data-id]');
+        if (!li) return;
+        const idx = groups.findIndex(g => g.id === li.dataset.id);
+        const move = event.target.closest('[data-move]');
+        try {
+          if (move) {
+            const j = idx + Number(move.dataset.move);
+            if (j < 0 || j >= groups.length) return;
+            const order = groups.map(g => g.id);
+            [order[idx], order[j]] = [order[j], order[idx]];
+            for (const [pos, id] of order.entries()) await api.update('landing_groups', id, {position: pos});
+          } else if (event.target.closest('[data-remove]')) {
+            if (!confirm('Tirar este grupo da página?')) return;
+            await api.remove('landing_groups', li.dataset.id);
+          } else {
+            return;
+          }
+          await server(`/landing/${current.id}/check`).catch(() => {});
+          renderLanding(current.id);
+        } catch (error) {
+          toast('Erro ao salvar: ' + (error.message || ''), 'error');
+        }
+      });
+      list.addEventListener('change', async event => {
+        const input = event.target.closest('[data-limit]');
+        if (!input) return;
+        const value = Math.round(Number(input.value));
+        if (!(value >= 1 && value <= 100000)) return toast('Use um limite entre 1 e 100.000.', 'error');
+        try {
+          await api.update('landing_groups', input.dataset.limit, {member_limit: value});
+          await server(`/landing/${current.id}/check`).catch(() => {});
+          toast('Limite salvo.');
+        } catch (error) {
+          toast('Erro ao salvar: ' + (error.message || ''), 'error');
+        }
+      });
+    }
+    if ($('lp-check')) {
+      $('lp-check').addEventListener('click', async event => {
+        const btn = event.currentTarget;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Verificando';
+        try {
+          const {groups: out} = await server(`/landing/${current.id}/check`);
+          const ok = out.filter(g => g.ok).length;
+          toast(ok ? `${ok} de ${out.length} grupo${out.length === 1 ? '' : 's'} com vaga e convite funcionando.` : 'Nenhum grupo pronto para receber visitantes. Veja o motivo em cada grupo.', ok ? '' : 'error');
+        } catch (error) {
+          toast(error.message, 'error');
+        }
+        renderLanding(current.id);
+      });
+    }
+
+    if (cleanup) cleanup(); // re-renderização da mesma tela: tira o listener anterior
+    cleanup = null;
+    if ($('ch-lp')) {
+      drawChart('ch-lp');
+      const onResize = () => drawChart('ch-lp');
+      window.addEventListener('resize', onResize);
+      cleanup = () => window.removeEventListener('resize', onResize);
+    }
   }
 
   // ───────────────────────── Em breve ─────────────────────────

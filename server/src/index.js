@@ -13,8 +13,10 @@ import {runBot} from './bots.js';
 import * as coupons from './coupons.js';
 import * as telegram from './telegram.js';
 import * as tracking from './tracking.js';
+import * as landing from './landing.js';
 
 const PORT = Number(process.env.PORT || 8080);
+const PAGE_BASE = (process.env.PAGE_BASE || 'https://ofertiva-wine.vercel.app/p/').replace(/\/?$/, '/');
 const ALLOWED = (process.env.ALLOWED_ORIGINS || '').split(',').map(s => s.trim()).filter(Boolean);
 const MAX_BODY = 100 * 1024;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -113,6 +115,16 @@ function botFromBody(body) {
 }
 
 const routes = [
+  // ── Landing pages: confere os grupos (membros, convite, vaga) ──
+  ['POST', /^\/landing\/([^/]+)\/check$/, async ({user, params}) => {
+    if (!UUID.test(params[0])) throw new HttpError(400, 'Página inválida.');
+    try {
+      return await landing.checkGroups(params[0], user.id);
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
   // ── Telegram (o token fica só no servidor, criptografado) ──
   ['GET', /^\/telegram$/, async ({user, query}) => {
     const storeId = await ownedStore(user, query.get('store_id'));
@@ -368,6 +380,16 @@ const server = http.createServer(async (req, res) => {
 
   const parsed = new URL(req.url, 'http://localhost');
   const path = parsed.pathname;
+
+  // Landing pages (públicas): página e botão "Entrar no grupo"
+  const lp = (req.method === 'GET' || req.method === 'HEAD') && path.match(/^\/p\/([a-z0-9-]{3,40})(\/entrar)?\/?$/);
+  if (lp) {
+    (lp[2] ? landing.join(req, res, lp[1]) : landing.renderPage(req, res, lp[1], PAGE_BASE)).catch(err => {
+      console.error('[landing]', err.message);
+      if (!res.headersSent) send(res, 500, {error: 'Erro interno no servidor.'});
+    });
+    return;
+  }
 
   // Link curto das ofertas (público): conta o clique e redireciona
   const short = (req.method === 'GET' || req.method === 'HEAD') && path.match(/^\/r\/([A-Za-z0-9]{4,12})$/);

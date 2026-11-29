@@ -8,7 +8,7 @@ const LINK_BASE = (process.env.LINK_BASE || 'https://ofertiva-wine.vercel.app/r/
 const ALPHABET = 'abcdefghijkmnopqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // sem 0/O/1/l/I
 // A Amazon Associados não permite esconder o link de associado atrás de outro domínio
 const NOT_TRACKED = new Set(['amazon']);
-const BOT_UA = /bot|crawl|spider|preview|whatsapp|telegram|facebookexternalhit|slack|discord|twitter|skype|curl|wget|python|node-fetch|axios|go-http|headless/i;
+export const BOT_UA = /bot|crawl|spider|preview|whatsapp|telegram|facebookexternalhit|slack|discord|twitter|skype|curl|wget|python|node-fetch|axios|go-http|headless/i;
 
 const storeCache = new Map(); // storeId → {at, track}
 const linkCache = new Map(); // code → link (só os mais recentes)
@@ -84,7 +84,7 @@ async function findLink(code) {
   return link || null;
 }
 
-function clientIp(req) {
+export function clientIp(req) {
   return String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || '';
 }
 
