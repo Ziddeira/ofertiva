@@ -1430,13 +1430,18 @@
     const body = $('search-body');
     const tab = searchState.tab;
 
-    if (tab !== 'shopee') {
+    const isML = tab === 'mercadolivre';
+    // Cada loja tem os seus resultados
+    if (searchState.itemsTab !== tab) {
+      searchState.itemsTab = tab;
+      searchState.items = [];
+      searchState.hasNext = false;
+      searchState.next = null;
+      searchState.page = 1;
+    }
+
+    if (tab !== 'shopee' && !isML) {
       const info = {
-        mercadolivre: {
-          icon: 'fas fa-code',
-          title: 'Busca do Mercado Livre: em breve',
-          text: 'O Mercado Livre passou a exigir um aplicativo de desenvolvedor para buscar produtos. Assim que ele estiver configurado, a busca aparece aqui.'
-        },
         amazon: {
           icon: 'fas fa-puzzle-piece',
           title: 'Amazon: capture pela extensão do Chrome',
@@ -1453,7 +1458,6 @@
           <i class="${info.icon}" aria-hidden="true"></i>
           <h2>${esc(info.title)}</h2>
           <p>${esc(info.text)}</p>
-          ${tab === 'mercadolivre' ? '<p style="margin-top:.8rem">Até lá, a <strong>extensão do Chrome</strong> também captura produtos do Mercado Livre.</p>' : ''}
           <div class="form-actions" style="justify-content:center">
             <a class="btn" href="#/extensao"><i class="fas fa-puzzle-piece" aria-hidden="true"></i> Instalar a extensão</a>
             <a class="btn btn-outline" href="#/conversor"><i class="fas fa-link" aria-hidden="true"></i> Converter um link</a>
@@ -1467,15 +1471,38 @@
       return;
     }
 
-    body.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Verificando sua conta Shopee…</p>';
-    let creds = {};
-    try {
-      creds = (await server(`/credentials?store_id=${encodeURIComponent(state.storeId)}`, {method: 'GET'})).credentials;
-    } catch (error) {
-      body.innerHTML = `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(error.message)}</div></div>`;
-      return;
+    if (isML) {
+      // Mercado Livre: a busca e os links de afiliado rodam na extensão, no Chrome do usuário
+      body.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Procurando a extensão da Ofertiva…</p>';
+      const ping = await extMessage({type: 'ping'});
+      const ver = ping && ping.ok ? String(ping.version || '0').split('.').map(Number) : null;
+      if (!ver || ver[0] * 100 + (ver[1] || 0) < 5) {
+        body.innerHTML = `
+          <div class="soon">
+            ${mkIcon('mercadolivre', 'soon-logo')}
+            <h2>${ver ? 'Atualize a extensão da Ofertiva' : 'A busca do Mercado Livre usa a extensão do Chrome'}</h2>
+            <p>O Mercado Livre bloqueia buscas feitas por servidores. A extensão faz a busca no <strong>seu Chrome</strong> e gera os links
+              de afiliado com o <strong>Gerador de Links</strong> da sua conta, sem você copiar nada.</p>
+            ${ver ? '<p style="margin-top:.6rem">Baixe a versão nova na tela da extensão e clique em <strong>Recarregar</strong> em chrome://extensions.</p>' : ''}
+            <div class="form-actions" style="justify-content:center">
+              <a class="btn" href="#/extensao"><i class="fas fa-puzzle-piece" aria-hidden="true"></i> ${ver ? 'Baixar a versão nova' : 'Instalar a extensão'}</a>
+            </div>
+          </div>`;
+        return;
+      }
     }
-    if (!creds.shopee) {
+
+    let creds = {};
+    if (!isML) {
+      body.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Verificando sua conta Shopee…</p>';
+      try {
+        creds = (await server(`/credentials?store_id=${encodeURIComponent(state.storeId)}`, {method: 'GET'})).credentials;
+      } catch (error) {
+        body.innerHTML = `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${esc(error.message)}</div></div>`;
+        return;
+      }
+    }
+    if (!isML && !creds.shopee) {
       body.innerHTML = `
         <div class="soon">
           <i class="fas fa-key" aria-hidden="true"></i>
@@ -1502,7 +1529,7 @@
           <label for="search-q">Produto</label>
           <input class="input" id="search-q" type="search" maxlength="100" placeholder="Ex.: fone bluetooth, air fryer, tênis…" value="${esc(searchState.keyword || 'ofertas')}" required>
         </div>
-        <div class="field">
+        <div class="field"${isML ? ' hidden' : ''}>
           <label for="search-sort">Ordenar por</label>
           <select class="select" id="search-sort">
             ${[['vendidos', 'Mais vendidos'], ['relevancia', 'Relevância'], ['comissao', 'Maior comissão'], ['menor_preco', 'Menor preço'], ['maior_preco', 'Maior preço']]
@@ -1530,6 +1557,9 @@
           <a class="btn" href="#/campanhas"><i class="fas fa-plus" aria-hidden="true"></i> Criar campanha</a>`}
       </div>
 
+      ${isML ? `<p class="help ml-note"><i class="fas fa-circle-info" aria-hidden="true"></i> A busca roda no seu Chrome pela extensão. Ao marcar um produto,
+        o link de afiliado é gerado no <strong>Gerador de Links</strong> da sua conta do Mercado Livre (o produto também entra na sua lista "Minhas recomendações").
+        Anúncios patrocinados ficam de fora.</p>` : ''}
       <div class="product-grid" id="product-grid"></div>
       <div class="form-actions" style="justify-content:center"><button class="btn btn-outline" type="button" id="load-more" hidden>Carregar mais</button></div>`;
 
@@ -1594,12 +1624,16 @@
     // Salva o produto (ou reaproveita o já salvo com o mesmo código da Shopee)
     const ensureProduct = async p => {
       const {data, error} = await db.from('products').select('id')
-        .eq('store_id', state.storeId).eq('marketplace', 'shopee').eq('external_id', p.external_id).limit(1);
+        .eq('store_id', state.storeId).eq('marketplace', tab).eq('external_id', p.external_id).limit(1);
       if (error) throw error;
-      if (data.length) return data[0].id;
+      if (data.length) {
+        if (p.affiliate_url) await api.update('products', data[0].id, {affiliate_url: p.affiliate_url});
+        return data[0].id;
+      }
       const saved = await api.insert('products', {
         store_id: state.storeId,
-        marketplace: 'shopee',
+        marketplace: tab,
+        free_shipping: !!p.free_shipping,
         source: 'busca',
         external_id: p.external_id,
         original_url: p.original_url,
@@ -1616,9 +1650,25 @@
       return saved.id;
     };
 
+    // Mercado Livre: gera os links de afiliado que faltam (Gerador de Links, pela extensão)
+    const ensureLinks = async list => {
+      const missing = isML ? list.filter(p => !p.affiliate_url) : [];
+      if (!missing.length) return;
+      toast(`Gerando ${missing.length} link${missing.length === 1 ? '' : 's'} de afiliado no Mercado Livre…`);
+      const out = await extMessage({type: 'mlLinks', urls: missing.map(p => p.original_url)});
+      if (!out) throw new Error('A extensão não respondeu. Confira se ela está ativa no Chrome.');
+      if (!out.ok) throw new Error(out.error || 'Não consegui gerar os links no Mercado Livre.');
+      const byUrl = new Map(out.links.filter(l => l.link).map(l => [l.url, l.link]));
+      missing.forEach(p => { if (byUrl.has(p.original_url)) p.affiliate_url = byUrl.get(p.original_url); });
+      const failed = out.links.find(l => !l.link);
+      if (failed && !byUrl.size) throw new Error(failed.error || 'O Gerador de Links não gerou o link.');
+    };
+
     const addToQueue = async p => {
       if (queued.has(p.external_id)) return;
       if (queued.size >= QUEUE_LIMIT) throw new Error(`A fila aceita até ${QUEUE_LIMIT} produtos.`);
+      await ensureLinks([p]);
+      if (!p.affiliate_url) throw new Error('Sem link de afiliado para este produto: não entra na fila.');
       const productId = await ensureProduct(p);
       const {data, error} = await db.from('campaign_queue')
         .upsert({user_id: state.user.id, campaign_id: campaignId, product_id: productId, status: 'pending', position: Date.now() / 1000},
@@ -1638,11 +1688,21 @@
     const runSearch = async append => {
       const btn = $('search-form').querySelector('button[type=submit]');
       btn.disabled = true;
-      if (!append) grid.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Buscando na Shopee…</p>';
+      if (!append) grid.innerHTML = `<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Buscando ${isML ? 'no Mercado Livre (pelo seu Chrome)' : 'na Shopee'}…</p>`;
       try {
-        const out = await server('/shopee/search', {
-          body: {store_id: state.storeId, keyword: searchState.keyword, sort: searchState.sort, page: searchState.page}
-        });
+        let out;
+        if (isML) {
+          const res = await extMessage(append && searchState.next ? {type: 'mlSearch', url: searchState.next} : {type: 'mlSearch', q: searchState.keyword});
+          if (!res) throw new Error('A extensão não respondeu. Confira se ela está ativa no Chrome.');
+          if (!res.ok) throw new Error(res.error || 'Não consegui buscar no Mercado Livre.');
+          const seen = new Set(append ? searchState.items.map(p => p.external_id) : []);
+          out = {items: res.items.filter(p => !seen.has(p.external_id) && seen.add(p.external_id)), hasNextPage: !!res.next};
+          searchState.next = res.next;
+        } else {
+          out = await server('/shopee/search', {
+            body: {store_id: state.storeId, keyword: searchState.keyword, sort: searchState.sort, page: searchState.page}
+          });
+        }
         searchState.items = append ? searchState.items.concat(out.items) : out.items;
         searchState.hasNext = out.hasNextPage;
         drawGrid();
@@ -1706,6 +1766,12 @@
       const c = event.target.closest('[data-copy]');
       if (c) {
         const p = searchState.items[Number(c.dataset.copy)];
+        try {
+          await ensureLinks([p]);
+        } catch (error) {
+          toast(error.message, 'error');
+          return;
+        }
         copy(p.affiliate_url || p.original_url);
         return;
       }
@@ -1718,6 +1784,8 @@
         }
         const p = searchState.items[Number(s.dataset.send)];
         try {
+          await ensureLinks([p]);
+          if (!p.affiliate_url) throw new Error('Sem link de afiliado para este produto.');
           const productId = await ensureProduct(p);
           openSendModal([{product: {...p, id: productId}, text: AF.renderTemplate(template.body, p)}]);
         } catch (error) {
@@ -1732,7 +1800,9 @@
         allBox.disabled = true;
         let changed = 0;
         try {
+          if (allBox.checked) await ensureLinks(searchState.items.filter(p => !queued.has(p.external_id)).slice(0, 30));
           for (const p of searchState.items) {
+            if (allBox.checked && isML && !queued.has(p.external_id) && !p.affiliate_url) continue; // sem link: fica de fora
             if (allBox.checked && !queued.has(p.external_id)) {
               await addToQueue(p);
               changed += 1;

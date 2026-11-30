@@ -145,8 +145,10 @@
       read(card) {
         const link = card.querySelector('a.poly-component__title, a.ui-search-link, h3 a, a[href*="MLB"]');
         const url = link && abs(link.getAttribute('href'));
-        if (!url) return null;
-        const id = (url.match(/MLB-?(\d{6,})/i) || [])[1];
+        // Anúncios patrocinados levam a um link de rastreio do ML, que o Gerador de Links não aceita
+        if (!url || /click1\.|\/mclics\//.test(url)) return null;
+        const m = url.match(/\/(MLBU?)-?(\d{6,})/i) || [];
+        const id = m[2] ? m[1].toUpperCase().replace(/^MLB/, '') + m[2] : null;
         const cur = card.querySelector('.poly-price__current .andes-money-amount__fraction');
         const cents = card.querySelector('.poly-price__current .andes-money-amount__cents');
         return {
@@ -155,7 +157,7 @@
           old_price: money(txt(card.querySelector('s .andes-money-amount__fraction, .andes-money-amount--previous .andes-money-amount__fraction'))),
           image_url: imgSrc(card.querySelector('img')),
           external_id: id ? 'MLB' + id : null,
-          original_url: url.split('#')[0],
+          original_url: url.split('#')[0].split('?')[0],
           free_shipping: freeText(card.textContent)
         };
       },

@@ -76,7 +76,7 @@
       color: '#ffe600',
       field: 'Etiqueta do afiliado',
       placeholder: 'minhaetiqueta',
-      help: 'O Mercado Livre não tem API de afiliados: os links serão gerados pela extensão do Chrome da Ofertiva (Fase 5).',
+      help: 'O Mercado Livre não tem API de afiliados: a extensão do Chrome da Ofertiva gera os links no Gerador de Links da sua conta.',
       pattern: /^.{2,}$/,
       ready: false,
       links: [
@@ -86,7 +86,7 @@
         'Acesse o <b>Programa de Afiliados e Criadores</b> do Mercado Livre, entre com a sua conta e envie o formulário de inscrição. O cadastro passa por <b>análise</b>.',
         'Aprovado, aparece a área <b>Afiliados</b> na sua conta do Mercado Livre, com o painel de métricas e o <b>Gerador de links</b>.',
         'No <b>Gerador de links</b> você escolhe a <b>etiqueta</b> que identifica suas vendas. Copie o nome da etiqueta que vai usar com a Ofertiva.',
-        'Cole a etiqueta no campo acima e salve. Quando a extensão do Chrome estiver pronta, ela usa a sua sessão do Mercado Livre para gerar os links com essa etiqueta.',
+        'Cole a etiqueta no campo acima e salve. A extensão do Chrome da Ofertiva usa o Gerador de Links da sua conta (com a etiqueta selecionada lá) para criar os links meli.la sozinha.',
         'Importante: só links criados pelo gerador (ou pela barra de afiliados) contam comissão. Links comuns de produto não contam.'
       ]
     }

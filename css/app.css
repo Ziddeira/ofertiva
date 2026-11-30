@@ -2101,3 +2101,10 @@ textarea.input {
   font-weight: 600;
   min-width: 0;
 }
+
+.ml-note {
+  display: flex;
+  gap: .5rem;
+  align-items: flex-start;
+  margin: 0 0 1rem;
+}

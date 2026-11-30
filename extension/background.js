@@ -4,6 +4,15 @@
 // - recebe a conexão vinda do painel da Ofertiva (só das origens permitidas)
 import {CONFIG} from './config.js';
 import {getSession, loadCoupons} from './lib.js';
+import {linksML, searchML} from './meli.js';
+
+// Uma tarefa do Mercado Livre por vez (cada uma abre uma aba em segundo plano)
+let meliQueue = Promise.resolve();
+function meliTask(fn) {
+  const run = meliQueue.then(fn, fn);
+  meliQueue = run.catch(() => {});
+  return run.catch(error => ({ok: false, error: error.message || 'Erro no Mercado Livre.'}));
+}
 
 const MAX_CAPTURED = 500;
 
@@ -75,6 +84,11 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
       sendResponse({ok: true});
       return;
     }
+    // Links de afiliado do Mercado Livre pedidos pelo painel lateral
+    if (message.type === 'mlLinks') {
+      sendResponse(await meliTask(() => linksML(message.urls)));
+      return;
+    }
     if (message.type === 'addMany') {
       const list = await getCaptured();
       let added = 0;
@@ -123,6 +137,16 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
     const serverUrl = origin === 'http://localhost:5187' && server_url === 'http://localhost:8090' ? server_url : null;
     chrome.storage.local.set({session: {token, email, store_id, serverUrl}})
       .then(() => sendResponse({ok: true}));
+    return true;
+  }
+
+  // Busca e links do Mercado Livre pedidos pelo painel web (rodam no Chrome do usuário)
+  if (message && message.type === 'mlSearch') {
+    meliTask(() => searchML({q: message.q, url: message.url})).then(sendResponse);
+    return true;
+  }
+  if (message && message.type === 'mlLinks') {
+    meliTask(() => linksML(message.urls)).then(sendResponse);
     return true;
   }
 

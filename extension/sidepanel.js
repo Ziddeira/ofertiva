@@ -152,7 +152,7 @@ function siteSection() {
 function accountWarning(mk) {
   if (!state.ctx) return '';
   const acc = state.ctx.accounts;
-  if (mk === 'mercadolivre') return 'Mercado Livre: gere o link na <strong>barra de afiliados do ML</strong> e cole no campo de cada produto.';
+  if (mk === 'mercadolivre') return 'Mercado Livre: capture os produtos e clique em <strong>Gerar links do ML</strong> na lista. A extensão usa o Gerador de Links da sua conta de afiliado.';
   if (mk === 'shopee' && !acc.shopee) return 'Conecte a Shopee (App ID e Secret) no painel para gerar os links de afiliado.';
   if (mk === 'amazon' && !acc.amazon) return 'Sua tag da Amazon não está conectada. Abra <a href="https://associados.amazon.com.br/home/account/tag/manage" target="_blank">IDs de rastreamento</a> com este painel aberto.';
   if (mk === 'magalu' && !acc.magalu) return 'Sua loja do Magalu não está conectada. Abra a sua loja em magazinevoce.com.br com este painel aberto.';
@@ -194,8 +194,8 @@ function itemCard(item) {
         </div>
       </div>
       <div class="extra">
-        ${item.marketplace === 'mercadolivre' ? `<div><label class="lbl">Link de afiliado (barra do ML)</label>
-          <input type="url" data-link="${esc(item.key)}" placeholder="https://mercadolivre.com/sec/…" value="${esc(item.affiliate_url || '')}"></div>` : ''}
+        ${item.marketplace === 'mercadolivre' ? `<div><label class="lbl">Link de afiliado do ML</label>
+          <input type="url" data-link="${esc(item.key)}" placeholder="https://meli.la/…" value="${esc(item.affiliate_url || '')}"></div>` : ''}
         ${couponSelect(item)}
         <label class="muted" style="display:flex;align-items:center;gap:.35rem;font-size:12px">
           <input class="check" type="checkbox" data-free="${esc(item.key)}"${item.free_shipping ? ' checked' : ''}> 🚚 Frete grátis</label>
@@ -210,7 +210,12 @@ function listSection() {
       Nenhum produto capturado ainda.<br>Clique no botão da Ofertiva nos produtos das lojas.</div>`;
   }
   const selected = list.filter(i => i.selected !== false).length;
+  const mlPending = list.filter(i => i.marketplace === 'mercadolivre' && !i.affiliate_url).length;
   return `
+    ${mlPending ? `<div class="ml-links">
+      <button class="btn small" type="button" data-act="ml-links">Gerar links do ML (${mlPending})</button>
+      <span class="muted">Usa o Gerador de Links da sua conta de afiliado do Mercado Livre.</span>
+      <div id="ml-links-msg" class="muted"></div></div>` : ''}
     <div class="list-head">
       <h2>Produtos capturados</h2>
       <label class="muted" style="display:flex;align-items:center;gap:.35rem;font-size:12px">
@@ -304,6 +309,23 @@ main.addEventListener('click', async event => {
       alert(error.message);
     }
     render();
+  }
+  if (act === 'ml-links') {
+    const pending = state.captured.filter(i => i.marketplace === 'mercadolivre' && !i.affiliate_url).slice(0, 30);
+    el.disabled = true;
+    el.textContent = `Gerando ${pending.length} link${pending.length === 1 ? '' : 's'}…`;
+    const out = await chrome.runtime.sendMessage({type: 'mlLinks', urls: pending.map(i => i.original_url)}).catch(() => null);
+    if (!out || !out.ok) {
+      el.disabled = false;
+      el.textContent = 'Tentar de novo';
+      $('ml-links-msg').textContent = (out && out.error) || 'Não consegui falar com o Gerador de Links.';
+      return;
+    }
+    const byUrl = new Map(out.links.filter(l => l.link).map(l => [l.url, l.link]));
+    const failed = out.links.filter(l => !l.link);
+    await saveCaptured(state.captured.map(i => (byUrl.has(i.original_url) ? {...i, affiliate_url: byUrl.get(i.original_url)} : i)));
+    if (failed.length) alert(`${byUrl.size} link(s) gerado(s). ${failed.length} falharam: ${failed[0].error}`);
+    return;
   }
   if (act === 'capture-all') {
     el.disabled = true;
