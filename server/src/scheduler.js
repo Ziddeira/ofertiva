@@ -51,6 +51,20 @@ async function pickTemplate(campaign) {
   return chooseTemplate(templates, campaign.last_template_id);
 }
 
+const QUEUE_FIELDS = 'id, product_id, coupon_id, sends, products (*), coupons (*)';
+
+// Próximo item da fila: os nunca enviados passam na frente; depois segue a ordem da lista
+export async function nextItem(campaignId) {
+  const fresh = must(await db.from('campaign_queue').select(QUEUE_FIELDS)
+    .eq('campaign_id', campaignId).eq('status', 'pending').eq('sends', 0)
+    .order('position', {ascending: true}).limit(1));
+  if (fresh.length) return fresh[0];
+  const [item] = must(await db.from('campaign_queue').select(QUEUE_FIELDS)
+    .eq('campaign_id', campaignId).eq('status', 'pending')
+    .order('position', {ascending: true}).limit(1));
+  return item || null;
+}
+
 async function processCampaign(campaign) {
   if (!isInsideWindow(campaign)) return;
   if (campaign.last_sent_at && Date.now() - new Date(campaign.last_sent_at).getTime() < campaign.interval_minutes * 60000) return;
@@ -63,9 +77,16 @@ async function processCampaign(campaign) {
   const wa = destinations.filter(d => d.channel === 'whatsapp');
   if (wa.length && !wa.some(d => sessionStatus(d.instance_id) === 'connected')) return;
 
-  const [item] = must(await db.from('campaign_queue')
-    .select('id, product_id, coupon_id, products (*), coupons (*)').eq('campaign_id', campaign.id).eq('status', 'pending')
-    .order('position', {ascending: true}).limit(1));
+  let item = await nextItem(campaign.id);
+  if (!item && campaign.loop_queue) {
+    // A lista acabou: tudo o que já saiu volta para a fila, na mesma ordem, e a rodada recomeça do início
+    const back = must(await db.from('campaign_queue').update({status: 'pending'})
+      .eq('campaign_id', campaign.id).eq('status', 'sent').select('id'));
+    if (back.length) {
+      console.log(`[campanha] ${campaign.id} → lista recomeçou (${back.length} itens)`);
+      item = await nextItem(campaign.id);
+    }
+  }
   if (!item || (!item.products && !item.coupons)) return;
 
   // Cupom vencido ou retirado pela loja não é publicado: sai da fila e o próximo vai no ciclo seguinte
@@ -108,7 +129,9 @@ async function processCampaign(campaign) {
   }
 
   must(await db.from('campaign_queue').update({
-    status, error, sent_at: status === 'sent' ? new Date().toISOString() : null
+    status, error,
+    sent_at: status === 'sent' ? new Date().toISOString() : null,
+    ...(status === 'sent' ? {sends: (item.sends || 0) + 1} : {})
   }).eq('id', item.id));
   must(await db.from('campaigns').update({last_sent_at: new Date().toISOString()}).eq('id', campaign.id));
   console.log(`[campanha] ${campaign.id} → ${status}${error ? ': ' + error : ''}`);

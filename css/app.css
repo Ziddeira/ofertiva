@@ -2113,3 +2113,16 @@ textarea.input {
   align-items: flex-start;
   margin: 0 0 1rem;
 }
+
+.loop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: .45rem;
+  margin: 0 0 .5rem;
+  padding: .3rem .7rem;
+  border-radius: 12px;
+  background: rgba(255, 201, 40, .12);
+  color: var(--brand);
+  font-size: .85rem;
+  font-weight: 600;
+}

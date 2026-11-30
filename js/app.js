@@ -1884,7 +1884,7 @@
       chosen = new Set(groups.filter(g => g.active).map(g => g.id));
     }
 
-    const c = current || {name: '', template_id: null, template_ids: [], days: [1, 2, 3, 4, 5, 6, 0], window_start: '08:00:00', window_end: '22:00:00', interval_minutes: 15, active: true};
+    const c = current || {name: '', template_id: null, template_ids: [], days: [1, 2, 3, 4, 5, 6, 0], window_start: '08:00:00', window_end: '22:00:00', interval_minutes: 15, active: true, loop_queue: true};
     const chosenTpl = new Set((c.template_ids && c.template_ids.length) ? c.template_ids : c.template_id ? [c.template_id] : []);
     const pending = queue.filter(i => i.status === 'pending' || i.status === 'sending');
     const failed = queue.filter(i => i.status === 'failed');
@@ -1926,6 +1926,9 @@
             <div class="field"><label for="cf-int">Intervalo entre ofertas (minutos)</label>
               <input class="input" id="cf-int" type="number" min="2" max="1440" value="${esc(c.interval_minutes)}" required></div>
             <div class="field"><label class="switch"><input type="checkbox" id="cf-active"${c.active ? ' checked' : ''}> <span>Campanha ativa</span></label></div>
+            <div class="field full"><label class="switch" style="margin-top:0"><input type="checkbox" id="cf-loop"${c.loop_queue !== false ? ' checked' : ''}> <span>Repetir a lista quando acabar</span></label>
+              <p class="help" style="margin:.3rem 0 0">Depois da última oferta, a fila volta para o início e publica tudo de novo, sem parar. Produtos novos passam na frente.
+                Desligado, cada oferta sai uma vez só.</p></div>
 
             <fieldset class="field full">
               <legend>Grupos e canais que recebem (${groups.length ? `<span id="cf-gcount">${chosen.size}</span> de ${groups.length}` : 'nenhum'})</legend>
@@ -1946,7 +1949,8 @@
         <section class="panel">
           <h2>Fila (${pending.length} / ${QUEUE_LIMIT})</h2>
           ${current ? `
-            <p>${sentCount} já enviada${sentCount === 1 ? '' : 's'}${current.last_sent_at ? ` · último envio ${esc(new Date(current.last_sent_at).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}))}` : ''}.
+            ${current.loop_queue !== false ? `<p class="loop-pill"><i class="fas fa-rotate" aria-hidden="true"></i> Repetindo a lista: quando acabar, recomeça do início.</p>` : ''}
+            <p>${sentCount} já ${current.loop_queue !== false ? 'saíram nesta rodada' : `enviada${sentCount === 1 ? '' : 's'}`}${current.last_sent_at ? ` · último envio ${esc(new Date(current.last_sent_at).toLocaleString('pt-BR', {dateStyle: 'short', timeStyle: 'short'}))}` : ''}.
               <a href="#/buscar" style="color:var(--brand)">Adicionar produtos →</a></p>
             ${failed.length ? `<div class="notice"><i class="fas fa-triangle-exclamation" aria-hidden="true"></i><div>${failed.length} envio(s) falharam. ${esc(failed[0].error || '')}
               <button class="btn btn-outline btn-sm" type="button" id="q-retry" style="margin-left:.4rem">Tentar de novo</button></div></div>` : ''}
@@ -1957,7 +1961,9 @@
                 <span class="q-title">${esc(i.coupons ? `Cupom ${AF.siteLabel(i.coupons.marketplace)}: ${i.coupons.code}` : i.products ? i.products.title : 'Produto')}<small>${i.coupons ? esc(i.coupons.discount || '') : i.products && i.products.price ? esc(AF.brl(i.products.price)) : ''}${i.status === 'sending' ? ' · enviando…' : ''}</small></span>
                 <button class="icon-btn danger" type="button" data-qdel="${esc(i.id)}" aria-label="Tirar da fila"><i class="fas fa-xmark" aria-hidden="true"></i></button>
               </li>`).join('')}</ol>`
-              : `<div class="empty"><i class="fas fa-inbox" aria-hidden="true"></i>A fila está vazia.<div class="form-actions" style="justify-content:center"><a class="btn" href="#/buscar">Buscar produtos</a></div></div>`}`
+              : current.loop_queue !== false && sentCount
+                ? `<div class="empty"><i class="fas fa-rotate" aria-hidden="true"></i>Todas as ofertas já saíram nesta rodada. No próximo envio, a lista recomeça do início.</div>`
+                : `<div class="empty"><i class="fas fa-inbox" aria-hidden="true"></i>A fila está vazia.<div class="form-actions" style="justify-content:center"><a class="btn" href="#/buscar">Buscar produtos</a></div></div>`}`
             : '<div class="empty"><i class="fas fa-bolt" aria-hidden="true"></i>Crie a campanha para começar a montar a fila.</div>'}
         </section>
       </div>`;
@@ -1995,7 +2001,8 @@
         window_start: $('cf-start').value,
         window_end: $('cf-end').value,
         interval_minutes: interval,
-        active: $('cf-active').checked
+        active: $('cf-active').checked,
+        loop_queue: $('cf-loop').checked
       };
       try {
         const saved = current
