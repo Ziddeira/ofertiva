@@ -1557,9 +1557,9 @@
           <a class="btn" href="#/campanhas"><i class="fas fa-plus" aria-hidden="true"></i> Criar campanha</a>`}
       </div>
 
-      ${isML ? `<p class="help ml-note"><i class="fas fa-circle-info" aria-hidden="true"></i> A busca roda no seu Chrome pela extensão. Ao marcar um produto,
+      ${isML ? `<p class="help ml-note"><i class="fas fa-circle-info" aria-hidden="true"></i> <span>A busca roda no seu Chrome pela extensão. Ao marcar um produto,
         o link de afiliado é gerado no <strong>Gerador de Links</strong> da sua conta do Mercado Livre (o produto também entra na sua lista "Minhas recomendações").
-        Anúncios patrocinados ficam de fora.</p>` : ''}
+        Anúncios patrocinados ficam de fora.</span></p>` : ''}
       <div class="product-grid" id="product-grid"></div>
       <div class="form-actions" style="justify-content:center"><button class="btn btn-outline" type="button" id="load-more" hidden>Carregar mais</button></div>`;
 
