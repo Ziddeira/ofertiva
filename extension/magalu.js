@@ -5,8 +5,17 @@ import {inTab} from './meli.js';
 
 const SEARCH_BASE = 'https://www.magazineluiza.com.br/busca/';
 
-// Roda dentro da página de resultados do Magalu
-function readMagalu() {
+// Roda dentro da página de resultados do Magalu (espera os produtos aparecerem: a página monta a lista depois de abrir)
+async function readMagalu() {
+  const count = () => document.querySelectorAll('[data-testid="product-card-container"]').length;
+  for (let waited = 0, last = -1, stable = 0; waited < 15000; waited += 500) {
+    const n = count();
+    stable = n > 0 && n === last ? stable + 1 : 0;
+    last = n;
+    if (stable >= 2) break; // mesma quantidade por 1 s: lista pronta
+    if (n === 0 && /Nenhum resultado|não encontramos/i.test(document.body ? document.body.innerText : '')) break;
+    await new Promise(r => setTimeout(r, 500));
+  }
   const text = el => (el ? el.textContent.replace(/\s+/g, ' ').trim() : '');
   const brl = s => {
     const m = String(s || '').match(/R\$\s*([\d.]+,\d{2})/);

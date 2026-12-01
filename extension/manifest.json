@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Ofertiva Afiliados",
-  "version": "0.6.0",
+  "version": "0.6.1",
   "description": "Capture produtos da Amazon, Magalu, Shopee e Mercado Livre com um clique, veja os cupons de cada loja (inclusive KaBuM! e Pichau) e envie para as suas campanhas na Ofertiva.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuhyt2fM2tsWB11mT0QsRHgwN/TRCL1WK4+GKMWL0RBNlPgnq3lpdXCwzNvO1AhIA13ymClP24UfNuMDuGBM2tgQepGboaHctpIlKgu5JkhFYkF8Qoycw/1BVl4kx7AlQYlwbKfyw8Lz/7Jy48AAOzz/ANe68Zydd7NNb+1Aqo2bcO2k+62lAb7hs+buX8QpK5o1kzn+rIWYX0Aa5bvYMuEh98ldrh2HhGXVuXWAISezl3vmkiAgjhZGjZFJyV6ivvnSDvREPbFsICv24iYlP1NR4JQ8oeyBLwfzn1tgNOCRXCebbYLIpQnvRBBTpSouisvLwhuRrhofmswaI323ixQIDAQAB",
   "icons": {

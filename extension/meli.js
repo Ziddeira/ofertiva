@@ -52,8 +52,22 @@ export async function inTab(url, func, args = []) {
     const current = await chrome.tabs.get(tab.id);
     const problem = problemFor(current.url || '');
     if (problem) return {ok: false, problem, error: MESSAGES[problem]};
-    const [result] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func, args});
-    return result ? result.result : {ok: false, error: 'Não consegui ler a página do Mercado Livre.'};
+    // Algumas lojas recarregam a página logo depois de abrir (região, cookies): se a leitura for
+    // interrompida, espera a página terminar de novo e tenta mais uma vez
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const [result] = await chrome.scripting.executeScript({target: {tabId: tab.id}, func, args});
+        if (result && result.result) return result.result;
+      } catch {
+        // página recarregou no meio da leitura
+      }
+      await new Promise(r => setTimeout(r, 1500));
+      await waitComplete(tab.id).catch(() => {});
+      const now = await chrome.tabs.get(tab.id);
+      const again = problemFor(now.url || '');
+      if (again) return {ok: false, problem: again, error: MESSAGES[again]};
+    }
+    return {ok: false, error: 'Não consegui ler a página da loja. Tente de novo.'};
   } finally {
     chrome.tabs.remove(tab.id).catch(() => {});
   }
