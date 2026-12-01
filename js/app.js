@@ -56,6 +56,26 @@
     toastTimer = setTimeout(() => { el.hidden = true; }, 3500);
   }
 
+  // Páginas das lojas (cadastro de afiliado, IDs, etc.) abrem numa janela pop-up ao lado do painel.
+  // Se o navegador bloquear o pop-up, o link abre numa aba normal.
+  document.addEventListener('click', event => {
+    const a = event.target.closest('a[data-popup]');
+    if (!a || event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    const w = Math.min(1100, screen.availWidth - 60);
+    const h = Math.min(820, screen.availHeight - 60);
+    const left = Math.max(0, Math.round((window.screenX || 0) + ((window.outerWidth || w) - w) / 2));
+    const top = Math.max(0, Math.round((window.screenY || 0) + ((window.outerHeight || h) - h) / 2));
+    const win = window.open(a.href, 'ofertiva-loja', `popup=yes,width=${w},height=${h},left=${left},top=${top}`);
+    if (!win) return;
+    event.preventDefault();
+    try {
+      win.opener = null;
+    } catch {
+      // ignora
+    }
+    win.focus();
+  });
+
   async function copy(text) {
     try {
       await navigator.clipboard.writeText(text);
@@ -829,7 +849,7 @@
               <details class="howto"${acc ? '' : ' open'}>
                 <summary><i class="fas fa-circle-question" aria-hidden="true"></i> Passo a passo: onde conseguir no site ${['magalu', 'mercadolivre'].includes(key) ? 'do' : 'da'} ${esc(m.label)}</summary>
                 <div class="howto-links">
-                  ${m.links.map(l => `<a class="btn btn-outline btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">
+                  ${m.links.map(l => `<a class="btn btn-outline btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" data-popup>
                     <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc(l.label)}</a>`).join('')}
                 </div>
                 <ol>${m.steps.map(s => `<li>${s}</li>`).join('')}</ol>
@@ -1431,6 +1451,9 @@
     const tab = searchState.tab;
 
     const isML = tab === 'mercadolivre';
+    const isMagalu = tab === 'magalu';
+    const viaExt = isML || isMagalu; // busca feita pela extensão, no Chrome do usuário
+    const storeName = isML ? 'Mercado Livre' : isMagalu ? 'Magalu' : 'Shopee';
     // Cada loja tem os seus resultados
     if (searchState.itemsTab !== tab) {
       searchState.itemsTab = tab;
@@ -1440,17 +1463,12 @@
       searchState.page = 1;
     }
 
-    if (tab !== 'shopee' && !isML) {
+    if (tab !== 'shopee' && !viaExt) {
       const info = {
         amazon: {
           icon: 'fas fa-puzzle-piece',
           title: 'Amazon: capture pela extensão do Chrome',
           text: 'A Amazon bloqueia buscas feitas por servidores. Com a extensão da Ofertiva, faça a busca no site da Amazon, clique no ícone da Ofertiva e mande os produtos para a fila.'
-        },
-        magalu: {
-          icon: 'fas fa-puzzle-piece',
-          title: 'Magalu: capture pela extensão do Chrome',
-          text: 'O Magalu bloqueia buscas feitas por servidores. Com a extensão da Ofertiva, faça a busca no site do Magalu, clique no ícone da Ofertiva e mande os produtos para a fila.'
         }
       }[tab];
       body.innerHTML = `
@@ -1471,18 +1489,21 @@
       return;
     }
 
-    if (isML) {
-      // Mercado Livre: a busca e os links de afiliado rodam na extensão, no Chrome do usuário
+    let magaluStore = null;
+    if (viaExt) {
+      // Mercado Livre e Magalu: a busca roda na extensão, no Chrome do usuário (as lojas bloqueiam servidores)
       body.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Procurando a extensão da Ofertiva…</p>';
       const ping = await extMessage({type: 'ping'});
       const ver = ping && ping.ok ? String(ping.version || '0').split('.').map(Number) : null;
-      if (!ver || ver[0] * 100 + (ver[1] || 0) < 5) {
+      if (!ver || ver[0] * 100 + (ver[1] || 0) < (isMagalu ? 6 : 5)) {
         body.innerHTML = `
           <div class="soon">
-            ${mkIcon('mercadolivre', 'soon-logo')}
-            <h2>${ver ? 'Atualize a extensão da Ofertiva' : 'A busca do Mercado Livre usa a extensão do Chrome'}</h2>
-            <p>O Mercado Livre bloqueia buscas feitas por servidores. A extensão faz a busca no <strong>seu Chrome</strong> e gera os links
-              de afiliado com o <strong>Gerador de Links</strong> da sua conta, sem você copiar nada.</p>
+            ${mkIcon(tab, 'soon-logo')}
+            <h2>${ver ? 'Atualize a extensão da Ofertiva' : `A busca ${isML ? 'do Mercado Livre' : 'do Magalu'} usa a extensão do Chrome`}</h2>
+            <p>${isML ? `O Mercado Livre bloqueia buscas feitas por servidores. A extensão faz a busca no <strong>seu Chrome</strong> e gera os links
+              de afiliado com o <strong>Gerador de Links</strong> da sua conta, sem você copiar nada.`
+              : `O Magalu bloqueia buscas feitas por servidores. A extensão faz a busca no <strong>seu Chrome</strong> e cada produto já sai com o link
+              da <strong>sua loja Influenciador Magalu</strong>.`}</p>
             ${ver ? '<p style="margin-top:.6rem">Baixe a versão nova na tela da extensão e clique em <strong>Recarregar</strong> em chrome://extensions.</p>' : ''}
             <div class="form-actions" style="justify-content:center">
               <a class="btn" href="#/extensao"><i class="fas fa-puzzle-piece" aria-hidden="true"></i> ${ver ? 'Baixar a versão nova' : 'Instalar a extensão'}</a>
@@ -1490,10 +1511,25 @@
           </div>`;
         return;
       }
+      if (isMagalu) {
+        const account = (await accountsMap()).magalu;
+        magaluStore = account && account.identifier;
+        if (!magaluStore) {
+          body.innerHTML = `
+            <div class="soon">
+              ${mkIcon('magalu', 'soon-logo')}
+              <h2>Conecte a sua loja do Magalu</h2>
+              <p>Os produtos saem com o link da sua loja <strong>Influenciador Magalu</strong> (magazinevoce.com.br/magazine<em>sualoja</em>).
+                Cadastre o nome da loja uma vez em Contas de afiliado.</p>
+              <div class="form-actions" style="justify-content:center"><a class="btn" href="#/lojas"><i class="fas fa-store" aria-hidden="true"></i> Ir para Contas de afiliado</a></div>
+            </div>`;
+          return;
+        }
+      }
     }
 
     let creds = {};
-    if (!isML) {
+    if (!viaExt) {
       body.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Verificando sua conta Shopee…</p>';
       try {
         creds = (await server(`/credentials?store_id=${encodeURIComponent(state.storeId)}`, {method: 'GET'})).credentials;
@@ -1502,7 +1538,7 @@
         return;
       }
     }
-    if (!isML && !creds.shopee) {
+    if (!viaExt && !creds.shopee) {
       body.innerHTML = `
         <div class="soon">
           <i class="fas fa-key" aria-hidden="true"></i>
@@ -1529,7 +1565,7 @@
           <label for="search-q">Produto</label>
           <input class="input" id="search-q" type="search" maxlength="100" placeholder="Ex.: fone bluetooth, air fryer, tênis…" value="${esc(searchState.keyword || 'ofertas')}" required>
         </div>
-        <div class="field"${isML ? ' hidden' : ''}>
+        <div class="field"${viaExt ? ' hidden' : ''}>
           <label for="search-sort">Ordenar por</label>
           <select class="select" id="search-sort">
             ${[['vendidos', 'Mais vendidos'], ['relevancia', 'Relevância'], ['comissao', 'Maior comissão'], ['menor_preco', 'Menor preço'], ['maior_preco', 'Maior preço']]
@@ -1557,6 +1593,8 @@
           <a class="btn" href="#/campanhas"><i class="fas fa-plus" aria-hidden="true"></i> Criar campanha</a>`}
       </div>
 
+      ${isMagalu ? `<p class="help ml-note"><i class="fas fa-circle-info" aria-hidden="true"></i> <span>A busca roda no seu Chrome pela extensão.
+        Cada produto sai com o link da sua loja <strong>magazinevoce.com.br/magazine${esc(magaluStore)}</strong>.</span></p>` : ''}
       ${isML ? `<p class="help ml-note"><i class="fas fa-circle-info" aria-hidden="true"></i> <span>A busca roda no seu Chrome pela extensão. Ao marcar um produto,
         o link de afiliado é gerado no <strong>Gerador de Links</strong> da sua conta do Mercado Livre (o produto também entra na sua lista "Minhas recomendações").
         Anúncios patrocinados ficam de fora.</span></p>` : ''}
@@ -1652,6 +1690,13 @@
 
     // Mercado Livre: gera os links de afiliado que faltam (Gerador de Links, pela extensão)
     const ensureLinks = async list => {
+      if (isMagalu) {
+        list.filter(p => !p.affiliate_url).forEach(p => {
+          const out = AF.convert(p.original_url, 'magalu', magaluStore);
+          if (out.ok) p.affiliate_url = out.url;
+        });
+        return;
+      }
       const missing = isML ? list.filter(p => !p.affiliate_url) : [];
       if (!missing.length) return;
       toast(`Gerando ${missing.length} link${missing.length === 1 ? '' : 's'} de afiliado no Mercado Livre…`);
@@ -1688,13 +1733,18 @@
     const runSearch = async append => {
       const btn = $('search-form').querySelector('button[type=submit]');
       btn.disabled = true;
-      if (!append) grid.innerHTML = `<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Buscando ${isML ? 'no Mercado Livre (pelo seu Chrome)' : 'na Shopee'}…</p>`;
+      if (!append) grid.innerHTML = `<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Buscando ${isML ? 'no Mercado Livre (pelo seu Chrome)' : isMagalu ? 'no Magalu (pelo seu Chrome)' : 'na Shopee'}…</p>`;
       try {
         let out;
-        if (isML) {
-          const res = await extMessage(append && searchState.next ? {type: 'mlSearch', url: searchState.next} : {type: 'mlSearch', q: searchState.keyword});
+        if (viaExt) {
+          const type = isML ? 'mlSearch' : 'magaluSearch';
+          const res = await extMessage(append && searchState.next ? {type, url: searchState.next} : {type, q: searchState.keyword});
           if (!res) throw new Error('A extensão não respondeu. Confira se ela está ativa no Chrome.');
-          if (!res.ok) throw new Error(res.error || 'Não consegui buscar no Mercado Livre.');
+          if (!res.ok) throw new Error(res.error || `Não consegui buscar no ${storeName}.`);
+          if (isMagalu) res.items.forEach(p => {
+            const conv = AF.convert(p.original_url, 'magalu', magaluStore);
+            if (conv.ok) p.affiliate_url = conv.url;
+          });
           const seen = new Set(append ? searchState.items.map(p => p.external_id) : []);
           out = {items: res.items.filter(p => !seen.has(p.external_id) && seen.add(p.external_id)), hasNextPage: !!res.next};
           searchState.next = res.next;
@@ -1802,7 +1852,7 @@
         try {
           if (allBox.checked) await ensureLinks(searchState.items.filter(p => !queued.has(p.external_id)).slice(0, 30));
           for (const p of searchState.items) {
-            if (allBox.checked && isML && !queued.has(p.external_id) && !p.affiliate_url) continue; // sem link: fica de fora
+            if (allBox.checked && viaExt && !queued.has(p.external_id) && !p.affiliate_url) continue; // sem link: fica de fora
             if (allBox.checked && !queued.has(p.external_id)) {
               await addToQueue(p);
               changed += 1;

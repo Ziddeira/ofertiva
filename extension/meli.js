@@ -45,7 +45,7 @@ function waitComplete(tabId) {
 }
 
 // Abre uma aba em segundo plano, roda `fn` nela e fecha
-async function inTab(url, func, args = []) {
+export async function inTab(url, func, args = []) {
   const tab = await chrome.tabs.create({url, active: false});
   try {
     await waitComplete(tab.id);

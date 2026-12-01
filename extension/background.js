@@ -5,6 +5,7 @@
 import {CONFIG} from './config.js';
 import {getSession, loadCoupons} from './lib.js';
 import {linksML, searchML} from './meli.js';
+import {searchMagalu} from './magalu.js';
 
 // Uma tarefa do Mercado Livre por vez (cada uma abre uma aba em segundo plano)
 let meliQueue = Promise.resolve();
@@ -147,6 +148,10 @@ chrome.runtime.onMessageExternal.addListener((message, sender, sendResponse) => 
   }
   if (message && message.type === 'mlLinks') {
     meliTask(() => linksML(message.urls)).then(sendResponse);
+    return true;
+  }
+  if (message && message.type === 'magaluSearch') {
+    meliTask(() => searchMagalu({q: message.q, url: message.url})).then(sendResponse);
     return true;
   }
 
