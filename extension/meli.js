@@ -14,22 +14,36 @@ function problemFor(url) {
   } catch {
     return null;
   }
-  if (/^\/(captcha|gz\/account-verification|security)/i.test(path)) return 'verificacao';
+  if (/^\/(captcha|gz\/account-verification|security|errors\/validateCaptcha)/i.test(path)) return 'verificacao';
   if (/^\/(login|jms\/)/i.test(path)) return 'login';
   return null;
 }
 
-const MESSAGES = {
-  verificacao: 'O Mercado Livre pediu uma verificação ("Não sou um robô"). Abra mercadolivre.com.br no Chrome, conclua a verificação e tente de novo.',
-  login: 'Entre na sua conta do Mercado Livre neste Chrome (a mesma do Programa de Afiliados) e tente de novo.'
-};
+const STORE_NAMES = [
+  [/mercadolivre|mercadolibre/, 'O Mercado Livre', 'mercadolivre.com.br'],
+  [/amazon/, 'A Amazon', 'amazon.com.br'],
+  [/kabum/, 'A KaBuM!', 'kabum.com.br'],
+  [/terabyte/, 'A Terabyte', 'terabyteshop.com.br'],
+  [/magazineluiza|magazinevoce/, 'O Magalu', 'magazineluiza.com.br']
+];
+function storeOf(url) {
+  const hit = STORE_NAMES.find(([re]) => re.test(String(url)));
+  return hit ? {name: hit[1], site: hit[2]} : {name: 'A loja', site: 'o site da loja'};
+}
+function messageFor(problem, url) {
+  const {name, site} = storeOf(url);
+  if (problem === 'verificacao') return `${name} pediu uma verificação ("Não sou um robô"). Abra ${site} no Chrome, conclua a verificação e tente de novo.`;
+  if (problem === 'login') return 'Entre na sua conta do Mercado Livre neste Chrome (a mesma do Programa de Afiliados) e tente de novo.';
+  return `${name} demorou para responder. Tente de novo.`;
+}
 
-function waitComplete(tabId) {
-  return new Promise((resolve, reject) => {
+function waitComplete(tabId, limit = TAB_TIMEOUT) {
+  return new Promise(resolve => {
+    // Lojas com anúncios carregando sem parar nunca ficam "completas": depois do limite, segue assim mesmo
     const timer = setTimeout(() => {
       chrome.tabs.onUpdated.removeListener(listener);
-      reject(new Error('O Mercado Livre demorou para responder. Tente de novo.'));
-    }, TAB_TIMEOUT);
+      resolve();
+    }, limit);
     function listener(id, info) {
       if (id === tabId && info.status === 'complete') {
         clearTimeout(timer);
@@ -48,10 +62,10 @@ function waitComplete(tabId) {
 export async function inTab(url, func, args = []) {
   const tab = await chrome.tabs.create({url, active: false});
   try {
-    await waitComplete(tab.id);
+    await waitComplete(tab.id, 12000);
     const current = await chrome.tabs.get(tab.id);
     const problem = problemFor(current.url || '');
-    if (problem) return {ok: false, problem, error: MESSAGES[problem]};
+    if (problem) return {ok: false, problem, error: messageFor(problem, current.url)};
     // Algumas lojas recarregam a página logo depois de abrir (região, cookies): se a leitura for
     // interrompida, espera a página terminar de novo e tenta mais uma vez
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -65,7 +79,7 @@ export async function inTab(url, func, args = []) {
       await waitComplete(tab.id).catch(() => {});
       const now = await chrome.tabs.get(tab.id);
       const again = problemFor(now.url || '');
-      if (again) return {ok: false, problem: again, error: MESSAGES[again]};
+      if (again) return {ok: false, problem: again, error: messageFor(again, now.url)};
     }
     return {ok: false, error: 'Não consegui ler a página da loja. Tente de novo.'};
   } finally {

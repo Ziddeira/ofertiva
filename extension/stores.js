@@ -40,12 +40,14 @@ async function readStore(store) {
 
   const READERS = {
     amazon: {
-      cards: () => [...document.querySelectorAll('[data-component-type="s-search-result"][data-asin]')],
+      cards: () => [...document.querySelectorAll('[data-component-type="s-search-result"][data-asin], div.s-result-item[data-asin]:not([data-asin=""])')],
       read(card) {
         const asin = (card.getAttribute('data-asin') || '').toUpperCase();
         if (!/^[A-Z0-9]{10}$/.test(asin)) return null;
         const h2 = card.querySelector('h2');
-        const price = brl(text(card.querySelector('.a-price:not(.a-text-price) .a-offscreen')));
+        const whole = text(card.querySelector('.a-price:not(.a-text-price) .a-price-whole')).replace(/[^\d.]/g, '');
+        const frac = text(card.querySelector('.a-price:not(.a-text-price) .a-price-fraction')).replace(/\D/g, '');
+        const price = brl(text(card.querySelector('.a-price:not(.a-text-price) .a-offscreen'))) || (whole ? brl(`R$ ${whole},${frac || '00'}`) : null);
         const old = brl(text(card.querySelector('.a-price.a-text-price .a-offscreen')));
         return {
           external_id: asin,
@@ -112,6 +114,7 @@ async function readStore(store) {
 
   const reader = READERS[store];
   if (!reader) return {ok: false, error: 'Loja não suportada.'};
+  const robotCheck = () => Boolean(document.querySelector('form[action*="validateCaptcha"], #captchacharacters, iframe[src*="captcha"]'));
   // Espera a lista aparecer e parar de crescer (as lojas montam os produtos depois de abrir)
   for (let waited = 0, last = -1, stable = 0; waited < 15000; waited += 500) {
     const n = reader.cards().length;
@@ -119,6 +122,9 @@ async function readStore(store) {
     last = n;
     if (stable >= 2) break;
     await new Promise(r => setTimeout(r, 500));
+  }
+  if (robotCheck()) {
+    return {ok: false, problem: 'verificacao', error: 'A loja pediu uma verificação ("Não sou um robô"). Abra o site da loja no Chrome, conclua a verificação e tente de novo.'};
   }
   const items = [];
   const seen = new Set();
@@ -134,7 +140,12 @@ async function readStore(store) {
     items.push(item);
     if (items.length >= 80) break;
   }
-  return {ok: true, items, next: reader.next()};
+  // Sem produtos: devolve o que a página tinha, para dar para entender o que aconteceu
+  const diag = items.length ? undefined : {
+    page: document.title.slice(0, 120), path: location.pathname.slice(0, 120), cards: reader.cards().length,
+    sample: reader.cards().slice(0, 2).map(c => text(c).slice(0, 160))
+  };
+  return {ok: true, items, next: reader.next(), diag};
 }
 
 const SEARCH = {
