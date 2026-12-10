@@ -4,13 +4,17 @@ import crypto from 'node:crypto';
 import {db, must} from './db.js';
 import {loadCredential} from './vault.js';
 import * as shopee from './shopee.js';
+import {convertUrl} from './links.js';
 
 const hash = token => crypto.createHash('sha256').update(token).digest('hex');
 const HOSTS = {
   amazon: /(^|\.)amazon\.com\.br$/,
   magalu: /(^|\.)(magazineluiza|magazinevoce)\.com\.br$/,
   shopee: /(^|\.)shopee\.com\.br$/,
-  mercadolivre: /(^|\.)(mercadolivre\.com\.br|mercadolivre\.com|mercadolibre\.com)$/
+  mercadolivre: /(^|\.)(mercadolivre\.com\.br|mercadolivre\.com|mercadolibre\.com)$/,
+  aliexpress: /(^|\.)aliexpress\.(com|us)$/,
+  kabum: /(^|\.)kabum\.com\.br$/,
+  terabyte: /(^|\.)terabyteshop\.com\.br$/
 };
 const PATTERNS = {amazon: /^[a-z0-9-]{3,}-2\d$/i, magalu: /^[a-z0-9_-]{2,}$/i};
 
@@ -83,6 +87,10 @@ async function affiliateLink(item, accounts, storeId) {
     const cred = await loadCredential(storeId, 'shopee').catch(() => null);
     if (!cred) return null;
     return shopee.shortLink(cred, url.href, 'ofertiva-ext').catch(() => null);
+  }
+  if (['kabum', 'terabyte', 'aliexpress'].includes(item.marketplace)) {
+    const aliexpressCred = item.marketplace === 'aliexpress' ? await loadCredential(storeId, 'aliexpress').catch(() => null) : null;
+    return convertUrl(url, {accounts, aliexpressCred});
   }
   // Mercado Livre: só aceita link curto/oficial do ML colado pelo usuário
   if (item.affiliate_url) {

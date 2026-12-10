@@ -58,8 +58,9 @@ async function handleOne(mirror, msg, content, sock, send) {
   const accounts = Object.fromEntries(must(await db.from('affiliate_accounts').select('marketplace, identifier')
     .eq('store_id', mirror.store_id)).map(a => [a.marketplace, a.identifier]));
   const shopeeCred = await loadCredential(mirror.store_id, 'shopee').catch(() => null);
+  const aliexpressCred = await loadCredential(mirror.store_id, 'aliexpress').catch(() => null);
 
-  const rewritten = await rewriteOffer(content.text, {accounts, shopeeCred, allowed: mirror.marketplaces});
+  const rewritten = await rewriteOffer(content.text, {accounts, shopeeCred, aliexpressCred, allowed: mirror.marketplaces});
   if (!rewritten.ok) {
     await log(mirror, messageId, 'skipped', rewritten.reason, content.text);
     return;

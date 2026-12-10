@@ -55,6 +55,35 @@
     return [...spots].some(el => freeText(el.textContent));
   };
 
+  // Cards de lojas sem classes estáveis: sobe a partir do link do produto até o maior bloco
+  // que ainda contém só esse produto (KaBuM!, Terabyte, AliExpress)
+  const cardsByLink = (selector, idOf) => () => {
+    const seen = new Set();
+    const cards = [];
+    for (const a of document.querySelectorAll(selector)) {
+      if (!idOf(a.href)) continue;
+      let el = a;
+      while (el.parentElement && el.parentElement !== document.body) {
+        const ids = new Set([...el.parentElement.querySelectorAll(selector)].map(x => idOf(x.href)).filter(Boolean));
+        if (ids.size > 1) break;
+        el = el.parentElement;
+      }
+      if (!seen.has(el)) {
+        seen.add(el);
+        cards.push(el);
+      }
+    }
+    return cards;
+  };
+  const linkIn = (card, selector) => (card.matches(selector) ? card : card.querySelector(selector));
+  // Título = texto mais longo do card que não é preço
+  const longestText = card => [...card.querySelectorAll('*')]
+    .filter(e => e.children.length === 0 && !/R\$/.test(e.textContent))
+    .map(e => txt(e)).sort((a, b) => b.length - a.length)[0] || '';
+  const kabumId = h => (String(h).match(/kabum\.com\.br\/produto\/(\d+)/) || [])[1];
+  const teraId = h => (String(h).match(/terabyteshop\.com\.br\/produto\/(\d+)/) || [])[1];
+  const aliId = h => (String(h).match(/aliexpress\.[a-z.]+\/item\/(\d+)\.html/) || [])[1];
+
   // ── Adaptadores por loja ──
   // cards(): elementos de produto em listas/carrosséis · read(card): dados do produto
   // page(): página de um produto (âncora para o botão + leitura)
@@ -226,6 +255,129 @@
       }
     }
   ];
+
+  SITES.push(
+    {
+      key: 'kabum',
+      test: /(^|\.)kabum\.com\.br$/,
+      cards: cardsByLink('a[href*="/produto/"]', kabumId),
+      read(card) {
+        const link = linkIn(card, 'a[href*="/produto/"]');
+        const id = link && kabumId(link.href);
+        if (!id) return null;
+        const img = card.querySelector('img');
+        return {
+          title: txt(card.querySelector('[class*="line-clamp"], h2, h3')) || longestText(card) || (img && img.alt),
+          price: firstBrl(txt(card)),
+          image_url: imgSrc(img),
+          external_id: id,
+          original_url: link.href.split('?')[0].split('#')[0],
+          free_shipping: freeText(card.textContent)
+        };
+      },
+      page() {
+        const id = kabumId(location.href);
+        const anchor = document.querySelector('h1');
+        if (!id || !anchor) return null;
+        return {
+          anchor,
+          read: () => {
+            const ld = jsonLd();
+            const struck = [...document.querySelectorAll('[class*="line-through"], s, del')].map(e => firstBrl(txt(e))).find(Boolean);
+            return {
+              title: ld.title || txt(anchor),
+              price: ld.price || firstBrl(txt(document.querySelector('h4, [class*="finalPrice" i]'))),
+              old_price: struck || null,
+              image_url: ld.image_url || meta('og:image'),
+              external_id: id,
+              original_url: location.origin + location.pathname,
+              free_shipping: freeIn(document) || /frete\s+gr[áa]tis/i.test(txt(document.querySelector('main')) || '')
+            };
+          }
+        };
+      }
+    },
+    {
+      key: 'terabyte',
+      test: /(^|\.)terabyteshop\.com\.br$/,
+      cards: () => [...document.querySelectorAll('.product-item-frame')].filter(c => c.querySelector('a[href*="/produto/"]')),
+      read(card) {
+        const link = card.querySelector('a[href*="/produto/"]');
+        const id = link && teraId(link.href);
+        if (!id) return null;
+        const text = txt(card);
+        const old = (text.match(/De:\s*(R\$\s*[\d.]+,\d{2})/) || [])[1];
+        const now = (text.match(/por:\s*(R\$\s*[\d.]+,\d{2})/) || [])[1];
+        return {
+          title: txt(card.querySelector('h2, h3')) || longestText(card),
+          price: firstBrl(now || text),
+          old_price: old ? firstBrl(old) : null,
+          image_url: imgSrc(card.querySelector('img')),
+          external_id: id,
+          original_url: link.href.split('?')[0].split('#')[0],
+          free_shipping: freeText(card.textContent)
+        };
+      },
+      page() {
+        const id = teraId(location.href);
+        const anchor = document.querySelector('h1');
+        if (!id || !anchor) return null;
+        return {
+          anchor,
+          read: () => {
+            const ld = jsonLd();
+            const body = txt(document.querySelector('main') || document.body);
+            const old = (body.match(/De:\s*(R\$\s*[\d.]+,\d{2})/) || [])[1];
+            return {
+              title: ld.title || txt(anchor),
+              price: ld.price,
+              old_price: old ? firstBrl(old) : null,
+              image_url: ld.image_url || meta('og:image'),
+              external_id: id,
+              original_url: location.origin + location.pathname,
+              free_shipping: freeIn(document) || /frete\s+gr[áa]tis/i.test(body)
+            };
+          }
+        };
+      }
+    },
+    {
+      key: 'aliexpress',
+      test: /(^|\.)aliexpress\.(com|us)$/,
+      cards: cardsByLink('a[href*="/item/"]', aliId),
+      read(card) {
+        const link = linkIn(card, 'a[href*="/item/"]');
+        const id = link && aliId(link.href);
+        if (!id) return null;
+        const img = card.querySelector('img');
+        return {
+          title: txt(card.querySelector('h3, [role="heading"]')) || longestText(card) || (img && img.alt),
+          price: firstBrl(txt(card)),
+          image_url: imgSrc(img),
+          external_id: id,
+          original_url: `https://pt.aliexpress.com/item/${id}.html`,
+          free_shipping: /frete\s+gr[áa]tis/i.test(card.textContent)
+        };
+      },
+      page() {
+        const id = aliId(location.href);
+        const anchor = document.querySelector('h1, [data-pl="product-title"]');
+        if (!id || !anchor) return null;
+        return {
+          anchor,
+          read: () => ({
+            title: txt(anchor) || meta('og:title'),
+            price: firstBrl(txt(document.querySelector('[class*="price--current" i], [class*="product-price-current" i], [class*="price-default--current" i]'))),
+            old_price: firstBrl(txt(document.querySelector('[class*="price--original" i], [class*="product-price-original" i], [class*="price-default--original" i]'))),
+            image_url: meta('og:image'),
+            external_id: id,
+            original_url: `https://pt.aliexpress.com/item/${id}.html`,
+            free_shipping: /frete\s+gr[áa]tis/i.test(txt(document.querySelector('[class*="shipping" i], [class*="delivery" i]')))
+          })
+        };
+      }
+    }
+  );
 
   const site = SITES.find(s => s.test.test(host));
   if (!site) return;

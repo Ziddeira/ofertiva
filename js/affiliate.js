@@ -89,17 +89,83 @@
         'Cole a etiqueta no campo acima e salve. A extensão do Chrome da Ofertiva usa o Gerador de Links da sua conta (com a etiqueta selecionada lá) para criar os links meli.la sozinha.',
         'Importante: só links criados pelo gerador (ou pela barra de afiliados) contam comissão. Links comuns de produto não contam.'
       ]
+    },
+    aliexpress: {
+      label: 'AliExpress',
+      program: 'AliExpress Portals (afiliados)',
+      color: '#e62e04',
+      field: 'App Key da API de afiliados',
+      placeholder: '512345',
+      help: 'O <b>App Secret</b> vai direto para o servidor da Ofertiva, que testa no AliExpress e guarda <b>criptografado</b>. O <b>Tracking ID</b> identifica as suas vendas.',
+      pattern: /^\d{5,}$/,
+      ready: true,
+      server: true,
+      extra: {name: 'tracking_id', label: 'Tracking ID', placeholder: 'Tracking ID (ex.: ofertiva)', pattern: /^[\w-]{2,64}$/},
+      links: [
+        {label: 'Abrir o AliExpress Portals', url: 'https://portals.aliexpress.com/'},
+        {label: 'Abrir o Open Platform (App Key)', url: 'https://openservice.aliexpress.com/'}
+      ],
+      steps: [
+        'Acesse <b>portals.aliexpress.com</b>, entre com a sua conta do AliExpress e conclua o cadastro de afiliado.',
+        'No Portals, abra <b>Tracking ID</b> (menu <b>Ferramentas</b> ou <b>Account → Tracking ID</b>), crie um (ex.: <b>ofertiva</b>) e copie o nome.',
+        'Para a API, entre no <b>AliExpress Open Platform</b> com a mesma conta, cadastre-se como desenvolvedor afiliado e crie um app do tipo <b>Affiliates API</b>.',
+        'Aprovado o app, copie o <b>App Key</b> (números) e o <b>App Secret</b>.',
+        'Cole o <b>App Key</b>, o <b>App Secret</b> e o <b>Tracking ID</b> nos campos acima e clique em <b>Conectar</b>. A Ofertiva testa no AliExpress antes de salvar e passa a buscar produtos e gerar os links s.click.aliexpress.com.'
+      ]
+    },
+    kabum: {
+      label: 'KaBuM!',
+      program: 'Afiliados KaBuM! (Awin)',
+      color: '#ff6500',
+      field: 'ID de publisher da Awin',
+      placeholder: '1234567',
+      help: 'Pode colar um link de afiliado da Awin inteiro (com <b>awinaffid=</b>) que a Ofertiva pega só o número. Os links saem pela Awin, programa 17729 (KaBuM!).',
+      pattern: /^\d{4,10}$/,
+      ready: true,
+      links: [
+        {label: 'Abrir o programa da KaBuM!', url: 'https://www.kabum.com.br/hotsite/afiliados/'},
+        {label: 'Entrar na Awin', url: 'https://ui.awin.com/'}
+      ],
+      steps: [
+        'O programa de afiliados da KaBuM! funciona pela <b>Awin</b>. Clique em <b>Abrir o programa da KaBuM!</b> e siga para o cadastro na Awin (é gratuito; pede seus dados e onde você divulga).',
+        'Com a conta da Awin aprovada, procure o anunciante <b>Kabum BR Programa do Afiliado</b> (ID 17729) e clique em <b>Participar</b>. Aguarde a aprovação da KaBuM!.',
+        'Copie o seu <b>ID de publisher</b>: ele aparece no canto superior da Awin, ao lado do seu nome (só números).',
+        'Cole o número no campo acima e clique em <b>Salvar</b>. O conversor transforma qualquer link do kabum.com.br em link da Awin com o seu ID.'
+      ]
+    },
+    terabyte: {
+      label: 'Terabyte',
+      program: 'Programa de Parceiros Terabyte',
+      color: '#f37021',
+      field: 'Código de parceiro (p=)',
+      placeholder: '4324',
+      help: 'É o número que vem depois de <b>p=</b> nos links da Central do Parceiro. Pode colar um link inteiro que a Ofertiva pega só o código.',
+      pattern: /^\d{1,10}$/,
+      ready: true,
+      links: [
+        {label: 'Inscrever-se no programa', url: 'https://landing.terabyteshop.com.br/parceiros'},
+        {label: 'Ver as regras', url: 'https://www.terabyteshop.com.br/site/regras-programa-de-parceiros'}
+      ],
+      steps: [
+        'Tenha um cadastro de cliente na <b>terabyteshop.com.br</b> e preencha a inscrição em <b>Inscrever-se no programa</b>. A Terabyte analisa o perfil e avisa quando aprovar.',
+        'Aprovado, entre na sua <b>Central do Cliente → Parceiros → Links</b> e gere um link qualquer.',
+        'O link termina com <b>p=</b> e um número (ex.: <b>p=4324</b>). Esse número é o seu código de parceiro.',
+        'Cole o código (ou o link inteiro) no campo acima e clique em <b>Salvar</b>. O conversor coloca o seu código em qualquer link da Terabyte.',
+        'Atenção às regras da Terabyte: links em anúncios pagos (Google Ads, Facebook Ads) não geram comissão.'
+      ]
     }
   };
 
-  // Lojas que aparecem nos cupons. Kabum e Pichau só têm cupom (sem conversor de link por enquanto).
+  // Lojas que aparecem nos cupons. Pichau só tem cupom (sem conversor de link).
   const COUPON_SITES = {
     amazon: {label: 'Amazon', color: '#ff9900'},
     magalu: {label: 'Magalu', color: '#0086ff'},
     shopee: {label: 'Shopee', color: '#ee4d2d'},
     mercadolivre: {label: 'Mercado Livre', color: '#ffe600'},
     kabum: {label: 'KaBuM!', color: '#ff6500'},
-    pichau: {label: 'Pichau', color: '#e5202e'}
+    pichau: {label: 'Pichau', color: '#e5202e'},
+    aliexpress: {label: 'AliExpress', color: '#e62e04'},
+    terabyte: {label: 'Terabyte', color: '#f37021'}
   };
   const siteLabel = key => (COUPON_SITES[key] ? COUPON_SITES[key].label : String(key || ''));
 
@@ -115,6 +181,10 @@
     if (/(^|\.)(magazineluiza|magazinevoce)\.com\.br$/.test(host) || host === 'magalu.com') return 'magalu';
     if (/(^|\.)shopee\.com\.br$/.test(host) || host === 'shp.ee' || host === 's.shopee.com.br') return 'shopee';
     if (/(^|\.)mercadolivre\.com\.br$/.test(host) || /(^|\.)mercadolibre\.com$/.test(host)) return 'mercadolivre';
+    if (/(^|\.)aliexpress\.(com|us)$/.test(host)) return 'aliexpress';
+    if (/(^|\.)kabum\.com\.br$/.test(host)) return 'kabum';
+    if (host === 'awin1.com' && /kabum\.com\.br/i.test(url.searchParams.get('ued') || '')) return 'kabum';
+    if (/(^|\.)terabyteshop\.com\.br$/.test(host)) return 'terabyte';
     return null;
   }
 
@@ -156,6 +226,26 @@
       }
       const store = String(identifier).replace(/^magazine/i, '');
       return {ok: true, url: `https://www.magazinevoce.com.br/magazine${encodeURIComponent(store)}${path}`};
+    }
+
+    if (marketplace === 'kabum') {
+      // KaBuM! pela Awin: awin1.com/cread.php?awinmid=17729&awinaffid=<publisher>&ued=<link do produto>
+      let target = url;
+      if (url.hostname.replace(/^www\./, '') === 'awin1.com') {
+        try {
+          target = new URL(url.searchParams.get('ued') || '');
+        } catch {
+          return {ok: false, reason: 'Não encontrei o link da KaBuM! dentro desse link da Awin.'};
+        }
+      }
+      if (!/(^|\.)kabum\.com\.br$/.test(target.hostname)) return {ok: false, reason: 'Esse link não é da KaBuM!.'};
+      const clean = `https://www.kabum.com.br${target.pathname}`;
+      return {ok: true, url: `https://www.awin1.com/cread.php?awinmid=17729&awinaffid=${encodeURIComponent(identifier)}&ued=${encodeURIComponent(clean)}`};
+    }
+
+    if (marketplace === 'terabyte') {
+      // Terabyte: o link do produto com o código de parceiro no fim (?p=4324)
+      return {ok: true, url: `https://www.terabyteshop.com.br${url.pathname}?p=${encodeURIComponent(identifier)}`};
     }
 
     return {ok: false, reason: `${MARKETPLACES[marketplace].label} será convertido pelo servidor nas próximas fases.`};
@@ -251,8 +341,18 @@
       return value.toLowerCase();
     }
 
-    if (marketplace === 'shopee') {
+    if (marketplace === 'shopee' || marketplace === 'aliexpress') {
       return value.replace(/\D/g, '');
+    }
+
+    if (marketplace === 'kabum') {
+      const fromLink = value.match(/[?&]awinaffid=(\d+)/i);
+      return fromLink ? fromLink[1] : value.replace(/\D/g, '');
+    }
+
+    if (marketplace === 'terabyte') {
+      const fromLink = value.match(/[?&]p=(\d+)/i);
+      return fromLink ? fromLink[1] : value.replace(/\D/g, '');
     }
 
     return value;

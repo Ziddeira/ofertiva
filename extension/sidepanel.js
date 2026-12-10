@@ -6,15 +6,19 @@ import {findAmazonTags} from './extractors.js';
 
 const $ = id => document.getElementById(id);
 const main = $('main');
-const LABELS = {amazon: 'Amazon', magalu: 'Magalu', shopee: 'Shopee', mercadolivre: 'Mercado Livre', kabum: 'KaBuM!', pichau: 'Pichau'};
-const COLORS = {amazon: '#ff9900', magalu: '#0086ff', shopee: '#ee4d2d', mercadolivre: '#ffe600'};
-const LOGOS = {amazon: 'amazon-mark.svg', magalu: 'magalu-mark.webp', shopee: 'shopee-mark.svg', mercadolivre: 'mercadolivre-mark.svg'};
+const LABELS = {amazon: 'Amazon', magalu: 'Magalu', shopee: 'Shopee', mercadolivre: 'Mercado Livre', kabum: 'KaBuM!', pichau: 'Pichau', aliexpress: 'AliExpress', terabyte: 'Terabyte'};
+const COLORS = {amazon: '#ff9900', magalu: '#0086ff', shopee: '#ee4d2d', mercadolivre: '#ffe600', aliexpress: '#e62e04', kabum: '#ff6500', terabyte: '#f37021'};
+const LOGOS = {amazon: 'amazon-mark.svg', magalu: 'magalu-mark.webp', shopee: 'shopee-mark.svg', mercadolivre: 'mercadolivre-mark.svg',
+  aliexpress: 'aliexpress-mark.webp', kabum: 'kabum-mark.webp', terabyte: 'terabyte-mark.webp'};
 const logo = (mk, cls) => LOGOS[mk] ? `<img class="${cls}${mk === 'amazon' ? ' on-white' : ''}" src="brands/${LOGOS[mk]}" alt="">` : '';
 const SITE_TESTS = {
   amazon: /(^|\.)amazon\.com\.br$/,
   magalu: /(^|\.)(magazineluiza|magazinevoce)\.com\.br$/,
   shopee: /(^|\.)shopee\.com\.br$/,
-  mercadolivre: /(^|\.)mercadolivre\.com\.br$/
+  mercadolivre: /(^|\.)mercadolivre\.com\.br$/,
+  aliexpress: /(^|\.)aliexpress\.(com|us)$/,
+  kabum: /(^|\.)kabum\.com\.br$/,
+  terabyte: /(^|\.)terabyteshop\.com\.br$/
 };
 
 const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
@@ -155,6 +159,9 @@ function accountWarning(mk) {
   if (mk === 'mercadolivre') return 'Mercado Livre: capture os produtos e clique em <strong>Gerar links do ML</strong> na lista. A extensão usa o Gerador de Links da sua conta de afiliado.';
   if (mk === 'shopee' && !acc.shopee) return 'Conecte a Shopee (App ID e Secret) no painel para gerar os links de afiliado.';
   if (mk === 'amazon' && !acc.amazon) return 'Sua tag da Amazon não está conectada. Abra <a href="https://associados.amazon.com.br/home/account/tag/manage" target="_blank">IDs de rastreamento</a> com este painel aberto.';
+  if (mk === 'aliexpress' && !acc.aliexpress) return 'Conecte o AliExpress (App Key, App Secret e Tracking ID) em Contas de afiliado, no painel, para gerar os links.';
+  if (mk === 'kabum' && !acc.kabum) return 'Cadastre o seu ID de publisher da Awin (KaBuM!) em Contas de afiliado, no painel, para gerar os links.';
+  if (mk === 'terabyte' && !acc.terabyte) return 'Cadastre o seu código de parceiro da Terabyte (p=) em Contas de afiliado, no painel, para gerar os links.';
   if (mk === 'magalu' && !acc.magalu) return 'Sua loja do Magalu não está conectada. Abra a sua loja em magazinevoce.com.br com este painel aberto.';
   return '';
 }

@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "Ofertiva Afiliados",
-  "version": "0.6.1",
-  "description": "Capture produtos da Amazon, Magalu, Shopee e Mercado Livre com um clique, veja os cupons de cada loja (inclusive KaBuM! e Pichau) e envie para as suas campanhas na Ofertiva.",
+  "version": "0.7.0",
+  "description": "Capture produtos da Amazon, Magalu, Shopee, Mercado Livre, AliExpress, KaBuM! e Terabyte com um clique, veja os cupons de cada loja e envie para as suas campanhas na Ofertiva.",
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAuhyt2fM2tsWB11mT0QsRHgwN/TRCL1WK4+GKMWL0RBNlPgnq3lpdXCwzNvO1AhIA13ymClP24UfNuMDuGBM2tgQepGboaHctpIlKgu5JkhFYkF8Qoycw/1BVl4kx7AlQYlwbKfyw8Lz/7Jy48AAOzz/ANe68Zydd7NNb+1Aqo2bcO2k+62lAb7hs+buX8QpK5o1kzn+rIWYX0Aa5bvYMuEh98ldrh2HhGXVuXWAISezl3vmkiAgjhZGjZFJyV6ivvnSDvREPbFsICv24iYlP1NR4JQ8oeyBLwfzn1tgNOCRXCebbYLIpQnvRBBTpSouisvLwhuRrhofmswaI323ixQIDAQAB",
   "icons": {
     "16": "icons/icon16.png",
@@ -44,7 +44,11 @@
     "https://*.kabum.com.br/*",
     "https://kabum.com.br/*",
     "https://*.pichau.com.br/*",
-    "https://pichau.com.br/*"
+    "https://pichau.com.br/*",
+    "https://*.terabyteshop.com.br/*",
+    "https://terabyteshop.com.br/*",
+    "https://*.aliexpress.com/*",
+    "https://aliexpress.com/*"
   ],
   "externally_connectable": {
     "matches": [
@@ -66,7 +70,13 @@
         "https://shopee.com.br/*",
         "https://amazon.com.br/*",
         "https://magazineluiza.com.br/*",
-        "https://mercadolivre.com.br/*"
+        "https://mercadolivre.com.br/*",
+        "https://*.kabum.com.br/*",
+        "https://kabum.com.br/*",
+        "https://*.terabyteshop.com.br/*",
+        "https://terabyteshop.com.br/*",
+        "https://*.aliexpress.com/*",
+        "https://aliexpress.com/*"
       ],
       "js": [
         "content.js"
@@ -113,7 +123,11 @@
         "https://*.kabum.com.br/*",
         "https://kabum.com.br/*",
         "https://*.pichau.com.br/*",
-        "https://pichau.com.br/*"
+        "https://pichau.com.br/*",
+        "https://*.terabyteshop.com.br/*",
+        "https://terabyteshop.com.br/*",
+        "https://*.aliexpress.com/*",
+        "https://aliexpress.com/*"
       ]
     }
   ]

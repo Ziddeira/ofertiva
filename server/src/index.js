@@ -7,6 +7,7 @@ import {
 } from './whatsapp.js';
 import {credentialStatus, deleteCredential, loadCredential, saveCredential} from './vault.js';
 import * as shopee from './shopee.js';
+import * as aliexpress from './aliexpress.js';
 import {startScheduler} from './scheduler.js';
 import * as ext from './extension.js';
 import {runBot} from './bots.js';
@@ -86,6 +87,14 @@ async function shopeeCred(storeId) {
   const cred = await loadCredential(storeId, 'shopee');
   if (!cred) throw new HttpError(409, 'Conecte sua conta Shopee (App ID e Secret) em Contas de afiliado.');
   return cred;
+}
+
+// AliExpress: App Key + Secret (cofre) e Tracking ID (contas de afiliado)
+async function aliexpressCred(storeId) {
+  const cred = await loadCredential(storeId, 'aliexpress');
+  const [acc] = must(await db.from('affiliate_accounts').select('identifier').eq('store_id', storeId).eq('marketplace', 'aliexpress').limit(1));
+  if (!cred || !acc) throw new HttpError(409, 'Conecte sua conta AliExpress (App Key, App Secret e Tracking ID) em Contas de afiliado.');
+  return {cred, trackingId: acc.identifier};
 }
 
 const asHttp = err => (err instanceof HttpError ? err : new HttpError(err.status || 502, err.message));
@@ -292,6 +301,68 @@ const routes = [
   }],
 
   // ── Shopee ──
+  // ── AliExpress ──
+  ['POST', /^\/credentials\/aliexpress$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    const appId = String(body.app_id || '').replace(/\D/g, '');
+    const secret = String(body.secret || '').trim();
+    const trackingId = String(body.tracking_id || '').trim();
+    if (appId.length < 5 || secret.length < 8 || secret.length > 200) {
+      throw new HttpError(400, 'Informe o App Key (números) e o App Secret do AliExpress.');
+    }
+    if (!/^[\w-]{2,64}$/.test(trackingId)) throw new HttpError(400, 'Informe o Tracking ID do AliExpress (letras, números, - ou _).');
+    try {
+      await aliexpress.verify({appId, secret}, trackingId);
+    } catch (err) {
+      throw asHttp(err);
+    }
+    await saveCredential({userId: user.id, storeId, marketplace: 'aliexpress', appId, secret});
+    must(await db.from('affiliate_accounts').upsert(
+      {user_id: user.id, store_id: storeId, marketplace: 'aliexpress', identifier: trackingId},
+      {onConflict: 'store_id,marketplace'}));
+    return {ok: true, appId};
+  }],
+
+  ['POST', /^\/credentials\/aliexpress\/delete$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    await deleteCredential(storeId, 'aliexpress');
+    must(await db.from('affiliate_accounts').delete().eq('store_id', storeId).eq('marketplace', 'aliexpress'));
+    return {ok: true};
+  }],
+
+  ['POST', /^\/aliexpress\/search$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    const keyword = String(body.keyword || '').trim().slice(0, 100);
+    if (!keyword) throw new HttpError(400, 'Digite o que você quer buscar.');
+    const page = Math.min(Math.max(parseInt(body.page, 10) || 1, 1), 50);
+    const sort = Object.hasOwn(aliexpress.SORTS, body.sort) ? body.sort : 'relevancia';
+    const {cred, trackingId} = await aliexpressCred(storeId);
+    try {
+      return await aliexpress.searchProducts(cred, trackingId, {keyword, sort, page, limit: 24});
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
+  ['POST', /^\/aliexpress\/convert$/, async ({user, body}) => {
+    const storeId = await ownedStore(user, body.store_id);
+    let url;
+    try {
+      url = new URL(String(body.url || ''));
+    } catch {
+      throw new HttpError(400, 'Link inválido.');
+    }
+    if (url.protocol !== 'https:' || !/(^|\.)aliexpress\.(com|us)$/.test(url.hostname)) {
+      throw new HttpError(400, 'Esse link não é do AliExpress.');
+    }
+    const {cred, trackingId} = await aliexpressCred(storeId);
+    try {
+      return {url: await aliexpress.shortLink(cred, trackingId, url.href)};
+    } catch (err) {
+      throw asHttp(err);
+    }
+  }],
+
   ['POST', /^\/shopee\/search$/, async ({user, body}) => {
     const storeId = await ownedStore(user, body.store_id);
     const keyword = String(body.keyword || '').trim().slice(0, 100);

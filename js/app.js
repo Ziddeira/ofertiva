@@ -26,7 +26,10 @@
     amazon: 'amazon-mark.svg',
     magalu: 'magalu-mark.webp',
     shopee: 'shopee-mark.svg',
-    mercadolivre: 'mercadolivre-mark.svg'
+    mercadolivre: 'mercadolivre-mark.svg',
+    aliexpress: 'aliexpress-mark.webp',
+    kabum: 'kabum-mark.webp',
+    terabyte: 'terabyte-mark.webp'
   };
   function mkIcon(key, cls = 'mk-ico') {
     const file = MK_LOGO[key];
@@ -518,17 +521,17 @@
       event.preventDefault();
       const marketplace = AF.detectMarketplace(urlInput.value);
       if (!marketplace) {
-        result.innerHTML = '<div class="notice" style="margin-top:1rem"><i class="fas fa-circle-info" aria-hidden="true"></i><div>Não reconheci a loja desse link. Use um link da Amazon, Magalu, Shopee ou Mercado Livre.</div></div>';
+        result.innerHTML = '<div class="notice" style="margin-top:1rem"><i class="fas fa-circle-info" aria-hidden="true"></i><div>Não reconheci a loja desse link. Use um link da Amazon, Magalu, Shopee, Mercado Livre, AliExpress, KaBuM! ou Terabyte.</div></div>';
         offerForm.hidden = true;
         return;
       }
       const account = accounts[marketplace];
       let out;
-      if (marketplace === 'shopee') {
-        // A Shopee converte pela API oficial, no servidor (usa seu App ID + Secret guardados lá)
-        result.innerHTML = '<p class="view-intro" style="margin-top:1rem"><span class="spinner" aria-hidden="true"></span> Gerando link na Shopee…</p>';
+      if (marketplace === 'shopee' || marketplace === 'aliexpress') {
+        // Shopee e AliExpress convertem pela API oficial, no servidor (usa as credenciais guardadas lá)
+        result.innerHTML = `<p class="view-intro" style="margin-top:1rem"><span class="spinner" aria-hidden="true"></span> Gerando link ${marketplace === 'shopee' ? 'na Shopee' : 'no AliExpress'}…</p>`;
         try {
-          out = {ok: true, url: (await server('/shopee/convert', {body: {store_id: state.storeId, url: urlInput.value.trim()}})).url};
+          out = {ok: true, url: (await server(`/${marketplace}/convert`, {body: {store_id: state.storeId, url: urlInput.value.trim()}})).url};
         } catch (error) {
           out = {ok: false, reason: error.message};
         }
@@ -832,10 +835,12 @@
               <strong>${esc(m.label)}</strong> <span class="program">${esc(m.program)}</span>
               ${m.server ? `
               <form data-secret="${key}" novalidate autocomplete="off">
-                <input class="input" name="app_id" placeholder="App ID: ${esc(m.placeholder)}" aria-label="App ID"
+                <input class="input" name="app_id" placeholder="${m.extra ? 'App Key' : 'App ID'}: ${esc(m.placeholder)}" aria-label="${m.extra ? 'App Key' : 'App ID'}"
                   value="${esc(creds[key] ? creds[key].appId : '')}" maxlength="30" inputmode="numeric">
-                <input class="input" name="secret" type="password" autocomplete="new-password" maxlength="200" aria-label="Secret"
-                  placeholder="${creds[key] ? 'Secret salvo (digite só para trocar)' : 'Secret'}">
+                <input class="input" name="secret" type="password" autocomplete="new-password" maxlength="200" aria-label="${m.extra ? 'App Secret' : 'Secret'}"
+                  placeholder="${creds[key] ? 'Secret salvo (digite só para trocar)' : m.extra ? 'App Secret' : 'Secret'}">
+                ${m.extra ? `<input class="input" name="${esc(m.extra.name)}" placeholder="${esc(m.extra.placeholder)}" aria-label="${esc(m.extra.label)}"
+                  value="${esc(acc ? acc.identifier : '')}" maxlength="64">` : ''}
                 <button class="btn btn-sm" type="submit">${creds[key] ? 'Atualizar' : 'Conectar'}</button>
                 ${creds[key] ? '<button class="btn btn-danger btn-sm" type="button" data-unlink="1">Remover</button>' : ''}
               </form>` : `
@@ -847,7 +852,7 @@
               </form>`}
               <p class="help">${esc(m.field)}. ${m.help}</p>
               <details class="howto"${acc ? '' : ' open'}>
-                <summary><i class="fas fa-circle-question" aria-hidden="true"></i> Passo a passo: onde conseguir no site ${['magalu', 'mercadolivre'].includes(key) ? 'do' : 'da'} ${esc(m.label)}</summary>
+                <summary><i class="fas fa-circle-question" aria-hidden="true"></i> Passo a passo: onde conseguir no site ${['magalu', 'mercadolivre', 'aliexpress', 'kabum'].includes(key) ? 'do' : 'da'} ${esc(m.label)}</summary>
                 <div class="howto-links">
                   ${m.links.map(l => `<a class="btn btn-outline btn-sm" href="${esc(l.url)}" target="_blank" rel="noopener noreferrer" data-popup>
                     <i class="fas fa-arrow-up-right-from-square" aria-hidden="true"></i> ${esc(l.label)}</a>`).join('')}
@@ -869,8 +874,15 @@
         const secret = form.secret.value.trim();
         form.app_id.value = appId;
         if (!AF.MARKETPLACES[key].pattern.test(appId)) {
-          toast('App ID inválido: são só números.', 'error');
+          toast(`${AF.MARKETPLACES[key].extra ? 'App Key' : 'App ID'} inválido: são só números.`, 'error');
           form.app_id.focus();
+          return;
+        }
+        const extra = AF.MARKETPLACES[key].extra;
+        const extraValue = extra ? form[extra.name].value.trim() : null;
+        if (extra && !extra.pattern.test(extraValue)) {
+          toast(`Informe o ${extra.label} (letras, números, - ou _).`, 'error');
+          form[extra.name].focus();
           return;
         }
         if (!secret) {
@@ -882,7 +894,7 @@
         btn.disabled = true;
         btn.innerHTML = '<span class="spinner" aria-hidden="true"></span> Testando…';
         try {
-          await server(`/credentials/${key}`, {body: {store_id: state.storeId, app_id: appId, secret}});
+          await server(`/credentials/${key}`, {body: {store_id: state.storeId, app_id: appId, secret, ...(extra ? {[extra.name]: extraValue} : {})}});
           form.secret.value = '';
           toast(`${AF.MARKETPLACES[key].label} conectada!`);
           renderAccounts();
@@ -1397,6 +1409,7 @@
   // ───────────────────────── Buscar produtos ─────────────────────────
   const SEARCH_TABS = [
     {key: 'shopee', label: 'Shopee'},
+    {key: 'aliexpress', label: 'AliExpress'},
     {key: 'mercadolivre', label: 'Mercado Livre'},
     {key: 'amazon', label: 'Amazon'},
     {key: 'magalu', label: 'Magalu'}
@@ -1453,7 +1466,7 @@
     const isML = tab === 'mercadolivre';
     const isMagalu = tab === 'magalu';
     const viaExt = isML || isMagalu; // busca feita pela extensão, no Chrome do usuário
-    const storeName = isML ? 'Mercado Livre' : isMagalu ? 'Magalu' : 'Shopee';
+    const storeName = isML ? 'Mercado Livre' : isMagalu ? 'Magalu' : tab === 'aliexpress' ? 'AliExpress' : 'Shopee';
     // Cada loja tem os seus resultados
     if (searchState.itemsTab !== tab) {
       searchState.itemsTab = tab;
@@ -1463,7 +1476,8 @@
       searchState.page = 1;
     }
 
-    if (tab !== 'shopee' && !viaExt) {
+    const viaApi = tab === 'shopee' || tab === 'aliexpress'; // busca pela API oficial, no servidor
+    if (!viaApi && !viaExt) {
       const info = {
         amazon: {
           icon: 'fas fa-puzzle-piece',
@@ -1530,7 +1544,7 @@
 
     let creds = {};
     if (!viaExt) {
-      body.innerHTML = '<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Verificando sua conta Shopee…</p>';
+      body.innerHTML = `<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Verificando sua conta ${storeName}…</p>`;
       try {
         creds = (await server(`/credentials?store_id=${encodeURIComponent(state.storeId)}`, {method: 'GET'})).credentials;
       } catch (error) {
@@ -1538,12 +1552,13 @@
         return;
       }
     }
-    if (!viaExt && !creds.shopee) {
+    if (!viaExt && !creds[tab]) {
       body.innerHTML = `
         <div class="soon">
-          <i class="fas fa-key" aria-hidden="true"></i>
-          <h2>Conecte sua conta Shopee</h2>
-          <p>A busca usa a API oficial de afiliados da Shopee. Cadastre o <strong>App ID</strong> e o <strong>Secret</strong> uma vez e os produtos já chegam com o seu link de afiliado.</p>
+          ${mkIcon(tab, 'soon-logo')}
+          <h2>Conecte sua conta ${storeName}</h2>
+          <p>A busca usa a API oficial de afiliados ${tab === 'shopee' ? 'da Shopee. Cadastre o <strong>App ID</strong> e o <strong>Secret</strong>'
+            : 'do AliExpress. Cadastre o <strong>App Key</strong>, o <strong>App Secret</strong> e o <strong>Tracking ID</strong>'} uma vez e os produtos já chegam com o seu link de afiliado.</p>
           <div class="form-actions" style="justify-content:center"><a class="btn" href="#/lojas"><i class="fas fa-store" aria-hidden="true"></i> Ir para Contas de afiliado</a></div>
         </div>`;
       return;
@@ -1569,6 +1584,7 @@
           <label for="search-sort">Ordenar por</label>
           <select class="select" id="search-sort">
             ${[['vendidos', 'Mais vendidos'], ['relevancia', 'Relevância'], ['comissao', 'Maior comissão'], ['menor_preco', 'Menor preço'], ['maior_preco', 'Maior preço']]
+              .filter(([v]) => tab === 'shopee' || v !== 'comissao')
               .map(([v, l]) => `<option value="${v}"${v === searchState.sort ? ' selected' : ''}>${l}</option>`).join('')}
           </select>
         </div>
@@ -1733,7 +1749,7 @@
     const runSearch = async append => {
       const btn = $('search-form').querySelector('button[type=submit]');
       btn.disabled = true;
-      if (!append) grid.innerHTML = `<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Buscando ${isML ? 'no Mercado Livre (pelo seu Chrome)' : isMagalu ? 'no Magalu (pelo seu Chrome)' : 'na Shopee'}…</p>`;
+      if (!append) grid.innerHTML = `<p class="view-intro"><span class="spinner" aria-hidden="true"></span> Buscando ${isML ? 'no Mercado Livre (pelo seu Chrome)' : isMagalu ? 'no Magalu (pelo seu Chrome)' : tab === 'aliexpress' ? 'no AliExpress' : 'na Shopee'}…</p>`;
       try {
         let out;
         if (viaExt) {
@@ -1749,7 +1765,7 @@
           out = {items: res.items.filter(p => !seen.has(p.external_id) && seen.add(p.external_id)), hasNextPage: !!res.next};
           searchState.next = res.next;
         } else {
-          out = await server('/shopee/search', {
+          out = await server(`/${tab}/search`, {
             body: {store_id: state.storeId, keyword: searchState.keyword, sort: searchState.sort, page: searchState.page}
           });
         }
@@ -2314,7 +2330,7 @@
 
     view.innerHTML = `
       <p class="view-intro">Escolha um grupo de ofertas de <strong>origem</strong> (o seu número precisa estar nele). Cada oferta postada lá é repassada para os seus grupos
-        com os links da Amazon, Magalu e Shopee <strong>trocados pelos seus links de afiliado</strong>. Ofertas com links que não dá para converter
+        com os links da Amazon, Magalu, Shopee, AliExpress, KaBuM! e Terabyte <strong>trocados pelos seus links de afiliado</strong>. Ofertas com links que não dá para converter
         (ex.: Mercado Livre) não são repassadas, e convites de grupo são removidos.</p>
 
       <section class="panel campaign-switch">
@@ -2342,7 +2358,7 @@
               </select></div>
             <fieldset class="field full">
               <legend>Lojas aceitas</legend>
-              <div class="day-chips">${[['amazon', 'Amazon'], ['magalu', 'Magalu'], ['shopee', 'Shopee']].map(([v, l]) =>
+              <div class="day-chips">${[['amazon', 'Amazon'], ['magalu', 'Magalu'], ['shopee', 'Shopee'], ['aliexpress', 'AliExpress'], ['kabum', 'KaBuM!'], ['terabyte', 'Terabyte']].map(([v, l]) =>
                 `<label class="chip"><input type="checkbox" name="mk" value="${v}"${m.marketplaces.includes(v) ? ' checked' : ''}><span>${mkIcon(v)}${l}</span></label>`).join('')}</div>
             </fieldset>
             <fieldset class="field full">
