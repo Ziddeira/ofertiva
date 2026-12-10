@@ -1689,7 +1689,8 @@
     const drawGrid = () => {
       grid.innerHTML = searchState.items.length
         ? searchState.items.map(cardHtml).join('')
-        : (searchState.keyword ? '<div class="empty"><i class="fas fa-box-open" aria-hidden="true"></i>Nenhum produto encontrado.</div>' : '');
+        : (searchState.keyword ? `<div class="empty"><i class="fas fa-box-open" aria-hidden="true"></i>Nenhum produto encontrado${viaExt && searchState.keyword === 'ofertas'
+          ? `. Em ${esc(storeName)}, busque pelo nome de um produto (ex.: fone bluetooth, SSD, air fryer, monitor).` : '.'}</div>` : '');
       updateBar();
     };
 
